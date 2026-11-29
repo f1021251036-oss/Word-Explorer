@@ -11,7 +11,7 @@ export function CompassIcon({ size = 18, ...props }: IconProps) {
   );
 }
 
-export function MapIcon({ size = 20, ...props }: IconProps) {
+export function MapIcon({ size = 24, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21 3 6" />
@@ -21,7 +21,7 @@ export function MapIcon({ size = 20, ...props }: IconProps) {
   );
 }
 
-export function CampIcon({ size = 20, ...props }: IconProps) {
+export function CampIcon({ size = 24, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M3 20h18L12 4 3 20z" />
@@ -31,7 +31,7 @@ export function CampIcon({ size = 20, ...props }: IconProps) {
   );
 }
 
-export function BookIcon({ size = 20, ...props }: IconProps) {
+export function BookIcon({ size = 24, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
@@ -40,7 +40,7 @@ export function BookIcon({ size = 20, ...props }: IconProps) {
   );
 }
 
-export function ScrollIcon({ size = 20, ...props }: IconProps) {
+export function ScrollIcon({ size = 24, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v3h4" />
@@ -49,19 +49,19 @@ export function ScrollIcon({ size = 20, ...props }: IconProps) {
   );
 }
 
-export function BeastPawIcon({ size = 20, ...props }: IconProps) {
+export function BeastPawIcon({ size = 24, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}>
-      <circle cx="11" cy="4" r="2" />
-      <circle cx="18" cy="8" r="2" />
-      <circle cx="20" cy="14" r="2" />
-      <circle cx="6" cy="8" r="2" />
-      <path d="M12 10c-3.5 0-6 2.6-6 5.5 0 1.9 1.6 3.5 3.6 3.5.8 0 1.5-.3 2.4-.3s1.6.3 2.4.3c2 0 3.6-1.6 3.6-3.5C18 12.6 15.5 10 12 10z" />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+      <circle cx="11" cy="5.5" r="1.75" />
+      <circle cx="17.5" cy="8.5" r="1.75" />
+      <circle cx="19" cy="14" r="1.75" />
+      <circle cx="5.5" cy="9.5" r="1.75" />
+      <path d="M11.5 11.5c-3 0-5.2 2.2-5.2 4.8 0 1.7 1.4 3.2 3.1 3.2.7 0 1.4-.3 2.1-.3s1.4.3 2.1.3c1.7 0 3.1-1.5 3.1-3.2 0-2.6-2.2-4.8-5.2-4.8z" />
     </svg>
   );
 }
 
-export function SettingsIcon({ size = 20, ...props }: IconProps) {
+export function SettingsIcon({ size = 24, ...props }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="12" cy="12" r="3" />
@@ -134,7 +134,7 @@ export function PlayIcon({ size = 18, ...props }: IconProps) {
 
 export function CloseIcon({ size = 20, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <line x1="18" y1="6" x2="6" y2="18" />
       <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
@@ -143,7 +143,7 @@ export function CloseIcon({ size = 20, ...props }: IconProps) {
 
 export function ZoomInIcon({ size = 20, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="11" cy="11" r="8" />
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
       <line x1="11" y1="8" x2="11" y2="14" />
@@ -154,7 +154,7 @@ export function ZoomInIcon({ size = 20, ...props }: IconProps) {
 
 export function ZoomOutIcon({ size = 20, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <circle cx="11" cy="11" r="8" />
       <line x1="21" y1="21" x2="16.65" y2="16.65" />
       <line x1="8" y1="11" x2="14" y2="11" />
@@ -196,7 +196,7 @@ export function HelpIcon({ size = 18, ...props }: IconProps) {
 
 export function ChevronDownIcon({ size = 18, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <polyline points="6 9 12 15 18 9" />
     </svg>
   );
@@ -346,7 +346,7 @@ export function EyeOffIcon({ size = 18, ...props }: IconProps) {
 
 export function ArrowForwardIcon({ size = 18, ...props }: IconProps) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
       <line x1="5" y1="12" x2="19" y2="12" />
       <polyline points="12 5 19 12 12 19" />
     </svg>

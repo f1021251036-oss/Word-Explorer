@@ -12,6 +12,7 @@ export interface VocabularyItem {
   isLearned: boolean;
   clue?: string;
   clue2?: string;
+  rootHint?: string;
 }
 
 export interface LevelTopicDefinition {
@@ -67,18 +68,139 @@ export interface Question {
   categoryBuckets?: Record<string, string[]>;
   isStatementTrue?: boolean;
   gridLetters?: string[][];
+  wordHuntPath?: { r0: number; c0: number; dr: number; dc: number };
+  rootHint?: string;
+}
+
+export interface StoryComprehensionOption {
+  key: 'A' | 'B' | 'C';
+  label: string;
+}
+
+export interface StoryComprehensionQuestion {
+  id: string;
+  prompt: string;
+  options: StoryComprehensionOption[];
+  correctKey: 'A' | 'B' | 'C';
+  correctOption: string;
+  proofSentence: string;
 }
 
 export interface AdventureStory {
   id: string;
+  regionId: string;
+  stageNumber: number;
   title: string;
   region: string;
+  level: string;
   cefr: string;
   targetWords: string[];
+  summaryId: string;
   synopsis: string;
   paragraphs: string[];
+  questions: StoryComprehensionQuestion[];
   comprehensionQuestions: Question[];
 }
+
+export const VERIFIED_ROOT_HINTS: Record<string, string> = {
+  compass: 'Akar Latin "com-" (bersama) + "passus" (langkah); alat pengukur lingkaran penuh.',
+  forest: 'Akar Latin "foris" (di luar wilayah permukiman).',
+  discover: 'Prefiks Latin "dis-" (membuka) + "cooperire" (menutup rapat).',
+  adventure: 'Akar Latin "ad-" (menuju) + "venire" (datang); pengalaman baru yang menghampiri.',
+  ancient: 'Akar Latin "ante" (sebelumnya); merujuk zaman sangat lampau.',
+  journey: 'Akar Latin "diurnum" (harian); jarak tempuh dalam satu hari.',
+  lantern: 'Akar Yunani "lampein" (bersinar); wadah pelindung nyala api.',
+  expedition: 'Prefiks Latin "ex-" (keluar) + "pes/pedis" (kaki); melangkah keluar untuk misi.',
+  pillar: 'Akar Latin "pila" (kolom penopang vertikal arsitektur klasik).',
+  cavern: 'Akar Latin "cavus" (berongga/cekung); ruang alami di dalam bukit batu.',
+  stalactite: 'Akar Yunani "stalaktos" (menetes); bentukan mineral dari atap gua.',
+  navigate: 'Akar Latin "navis" (kapal) + "agere" (memandu); seni memandu arah pelayaran.',
+  navigation: 'Akar Latin "navis" (kapal) + "agere" (memandu) + sufiks "-tion".',
+  surround: 'Prefiks Latin "super-" (di sekeliling) + "undare" (mengalir melingkari).',
+  preserve: 'Prefiks Latin "prae-" (lebih dulu) + "servare" (menjaga keutuhan).',
+  courageous: 'Akar Latin "cor" (hati) + sufiks "-ous" (penuh sifat); teguh dan berani.',
+  summit: 'Akar Latin "summus" (bagian paling atas); titik elevasi akhir pendakian.',
+  archaeology: 'Akar Yunani "arkhaios" (purba) + "-logia" (ilmu kajian).',
+  luminescence: 'Akar Latin "lumen" (sinar) + sufiks "-escence" (proses memancarkan).',
+  bioluminescence: 'Akar Yunani "bios" (makhluk hidup) + Latin "lumen" (sinar) + "-escence".',
+  monumental: 'Akar Latin "monere" (mengingatkan) + sufiks "-al" (bersifat); berskala besar.',
+  precipice: 'Prefiks Latin "prae-" (ke muka) + "caput" (kepala); bibir jurang amat tajam.',
+  subterranean: 'Prefiks Latin "sub-" (lapisan dalam) + "terra" (bumi); berada di kedalaman.',
+  inconspicuous: 'Prefiks Latin "in-" (bukan) + "conspicere" (tampak jelas); samar dan tenang.',
+  ingenuity: 'Akar Latin "ingenium" (akal budi bawaan); kecakapan memecahkan masalah.',
+  decipher: 'Prefiks "de-" (membongkar) + akar Arab "sifr" (kode nol/rahasia).',
+  panorama: 'Akar Yunani "pan-" (seluruh) + "horama" (pandangan cakrawala dari ketinggian).',
+  horizon: 'Akar Yunani "horizein" (membatasi); lengkung pertemuan bumi dan langit.',
+  canopy: 'Akar Yunani "konopeion" (tudung penutup di bagian atas).',
+  herb: 'Akar Latin "viride" (hijau); tumbuhan berdaun harum berbatang lunak.',
+  toxic: 'Akar Yunani "toxikon" (zat berbahaya pada mata panah).',
+  edible: 'Akar Latin "edere" (mengonsumsi) + sufiks "-ible" (aman dikonsumsi).',
+  predator: 'Akar Latin "praedari" (memburu) + sufiks pelaku "-or".',
+  passage: 'Akar Latin "passus" (langkah) + sufiks "-age" (lorong perlintasan).',
+  terrain: 'Akar Latin "terra" (daratan); ciri permukaan alam suatu daerah.',
+  latitude: 'Akar Latin "latus" (lebar); koordinat mendatar bola bumi.',
+  longitude: 'Akar Latin "longus" (panjang); koordinat membujur bola bumi.',
+  meridian: 'Akar Latin "meridies" (tengah hari); acuan koordinat posisi matahari.',
+  voyage: 'Akar Latin "viaticum" dari "via" (jalan); perjalanan jauh melintasi lautan.',
+  archipelago: 'Akar Yunani "arkhi-" (utama) + "pelagos" (laut); gugusan pulau.',
+  peninsula: 'Akar Latin "paene" (hampir) + "insula" (pulau).',
+  current: 'Akar Latin "currere" (mengalir); gerakan aliran air terus-menerus.',
+  barometer: 'Akar Yunani "baros" (tekanan) + "metron" (alat ukur).',
+  aqueduct: 'Akar Latin "aqua" (air) + "ducere" (menyalurkan).',
+  amphitheater: 'Akar Yunani "amphi-" (melingkar dua sisi) + "theatron" (arena tontonan).',
+  centurion: 'Akar Latin "centum" (seratus); pemimpin seratus prajurit.',
+  legion: 'Akar Latin "legere" (memilih); kesatuan barisan resmi Romawi.',
+  gladiator: 'Akar Latin "gladius" (pedang pendek) + sufiks pelaku "-ator".',
+  senate: 'Akar Latin "senex" (tetua/senior); dewan pembuat aturan.',
+  republic: 'Akar Latin "res" (urusan) + "publica" (milik warga bersama).',
+  colosseum: 'Akar Latin "colosseus" (raksasa, merujuk patung Colossus).',
+  sanctuary: 'Akar Latin "sanctus" (terlindungi/sakral); kawasan lindung khusus.',
+  inscription: 'Prefiks Latin "in-" (pada) + "scribere" (menulis); pahatan huruf kuno.',
+  manuscript: 'Akar Latin "manus" (tangan) + "scriptus" (tertulis).',
+  chronicle: 'Akar Yunani "khronos" (waktu); catatan peristiwa berurutan.',
+  altitude: 'Akar Latin "altus" (menjulang) + sufiks "-tude" (keadaan vertikal).',
+  glacier: 'Akar Latin "glacies" (es); massa es tebal yang bergerak lambat.',
+  avalanche: 'Akar bahasa Alpen/Latin "labi" (meluncur turun di lereng curam).',
+  fossil: 'Akar Latin "fodere" (menggali); jejak organisme zaman geologi lampau.',
+  crystal: 'Akar Yunani "krystallos" (es jernih membeku); mineral berfaset simetris.',
+  geode: 'Akar Yunani "geoides" (menyerupai bentuk bumi, dari "ge").',
+  refraction: 'Prefiks Latin "re-" (kembali) + "frangere" (membelokkan); perubahan arah berkas sinar.',
+  resonance: 'Prefiks Latin "re-" (berulang) + "sonare" (berbunyi); penguatan gelombang suara.',
+  vibration: 'Akar Latin "vibrare" (bergetar bolak-balik) + sufiks "-tion".',
+  frequency: 'Akar Latin "frequens" (berulang rapat); laju pengulangan per satuan waktu.',
+  monolith: 'Akar Yunani "monos" (tunggal) + "lithos" (batu); tugu dari satu batu utuh.',
+  catacomb: 'Akar Latin Akhir "catacumbas" (ruang berlorong di kedalaman bumi).',
+  hieroglyph: 'Akar Yunani "hieros" (sakral) + "glyphe" (pahatan simbol Mesir kuno).',
+  emerald: 'Akar Yunani "smaragdos" (mineral permata berkilau warna dedaunan).',
+  amethyst: 'Prefiks Yunani "a-" (tanpa) + "methyein" (mabuk); kuarsa langka berwarna violet.',
+  prism: 'Akar Yunani "priein" (membelah/memotong); kaca bersisi geometris pengurai spektrum.',
+  explorer: 'Prefiks Latin "ex-" (keluar) + "plorare" (menyelidiki) + "-er" (pelaku).',
+  eternity: 'Akar Latin "aeternus" (tak berujung waktu) + sufiks "-ity".',
+  victory: 'Akar Latin "vincere" (mengungguli/menang dalam pertandingan).',
+  basilica: 'Akar Yunani "basilike" (aula megah kerajaan bertiang).',
+  pantheon: 'Akar Yunani "pan-" (semua) + "theos" (dewa); kuil bundar Romawi.',
+  mosaic: 'Akar Latin "musaicum" (karya seni keping warna untuk para Muse).',
+  fresco: 'Akar Italia "affrescare" (melukis di atas plester kapur basah).',
+  aquarium: 'Akar Latin "aqua" (air) + "-arium" (wadah/tempat).',
+  visibility: 'Akar Latin "visibilis" (dapat dilihat dari "videre") + sufiks "-ity".',
+  oxygen: 'Akar Yunani "oxys" (tajam/asam) + "-gen" (penghasil); unsur gas pernapasan.',
+  gravity: 'Akar Latin "gravis" (berat) + sufiks "-ity"; tarikan massa planet.',
+  temperature: 'Akar Latin "temperare" (menakar kadar); ukuran derajat panas-dingin.',
+  lexicon: 'Akar Yunani "lexikon" dari "lexis" (kata); himpunan kosakata.',
+  equinox: 'Akar Latin "aequus" (sama) + "nox" (malam).',
+  plateau: 'Akar Prancis Kuno "plat" (rata); kawasan elevasi luas yang datar puncaknya.',
+  estuary: 'Akar Latin "aestuarium" dari "aestus" (pasang surut air).',
+  tributary: 'Akar Latin "tribuere" (menyumbang); cabang aliran menuju sungai utama.',
+  lagoon: 'Akar Latin "lacuna" (cekungan perairan teduh yang terpisah ombak).',
+  monument: 'Akar Latin "monere" (mengingatkan); bangunan peringatan peristiwa penting.',
+  temple: 'Akar Latin "templum" (ruang khusus pengamatan langit dan upacara).',
+  fortress: 'Akar Latin "fortis" (kokoh); struktur pertahanan bertembok tebal.',
+  aquifer: 'Akar Latin "aqua" (air) + "ferre" (membawa); batuan berpori penyimpan sumber air.',
+  stalagmite: 'Akar Yunani "stalagma" (tetesan); tonjolan mineral yang tumbuh ke atas dari dasar gua.',
+  thermometer: 'Akar Yunani "thermos" (panas) + "metron" (alat ukur).',
+  hypothermia: 'Prefiks Yunani "hypo-" (kurang/rendah) + "therme" (panas); penurunan suhu tubuh.',
+  elevation: 'Prefiks Latin "e-" (ke luar) + "levare" (mengangkat); ukuran jarak vertikal permukaan.',
+};
 
 function v(
   id: string,
@@ -92,6 +214,7 @@ function v(
   cefr: string,
   category: string
 ): VocabularyItem {
+  const rootHint = VERIFIED_ROOT_HINTS[word.toLowerCase()];
   return {
     id,
     word,
@@ -104,6 +227,7 @@ function v(
     cefr,
     category,
     isLearned: false,
+    ...(rootHint ? { rootHint } : {}),
   };
 }
 
@@ -863,146 +987,279 @@ export const INITIAL_VOCABULARY: VocabularyItem[] = (() => {
   return merged;
 })();
 
+function buildStoryQuestions(
+  storyPrefix: string,
+  items: Array<{
+    prompt: string;
+    options: Array<{ key: 'A' | 'B' | 'C'; label: string }>;
+    correctKey: 'A' | 'B' | 'C';
+    proofSentence: string;
+  }>
+): {
+  questions: StoryComprehensionQuestion[];
+  comprehensionQuestions: Question[];
+} {
+  const questions: StoryComprehensionQuestion[] = items.map((item, idx) => {
+    const matchedCorrect = item.options.find((opt) => opt.key === item.correctKey);
+    return {
+      id: `${storyPrefix}_q${idx + 1}`,
+      prompt: item.prompt,
+      options: item.options,
+      correctKey: item.correctKey,
+      correctOption: matchedCorrect ? `${matchedCorrect.key}) ${matchedCorrect.label}` : '',
+      proofSentence: item.proofSentence,
+    };
+  });
+
+  const comprehensionQuestions: Question[] = questions.map((q) => ({
+    id: q.id,
+    type: 'MULTIPLE_CHOICE',
+    prompt: q.prompt,
+    options: q.options.map((o) => `${o.key}) ${o.label}`),
+    correctAnswer: q.correctOption,
+    explanation: q.proofSentence,
+    targetWord: '',
+    hintsEnabled: false,
+  }));
+
+  return { questions, comprehensionQuestions };
+}
+
 export const ADVENTURE_STORIES: AdventureStory[] = [
-  {
-    id: 'story_1',
-    title: 'The Whispering Forest',
-    region: 'Green Forest',
-    cefr: 'A1–A2',
-    targetWords: ['Forest', 'Compass', 'Path', 'Tree', 'Torch'],
-    synopsis: 'A young adventurer enters the enchanted whispering woods guided by a golden compass.',
-    paragraphs: [
-      'Arka stood at the edge of the great green forest. Tall trees towered overhead, blocking the morning sunlight with their thick emerald leaves.',
-      'In his hand, he held an old brass compass. The needle spun wildly before pointing toward a faint stone path covered in moss.',
-      "'Follow the path,' Arka whispered to himself. He gripped his torch and stepped forward into the woodland shadows, determined to find what lay ahead.",
-    ],
-    comprehensionQuestions: [
+  (() => {
+    const summaryId =
+      'Mowgli, anak manusia yang dibesarkan oleh serigala di hutan, belajar aturan rimba dan memakai api untuk mengusir harimau Shere Khan.';
+    const { questions, comprehensionQuestions } = buildStoryQuestions('sq_1', [
       {
-        id: 'sq_1_1',
-        type: 'MULTIPLE_CHOICE',
-        prompt: 'Where did Arka stand at the beginning of the story?',
+        prompt: 'Who found Mowgli in the cave?',
         options: [
-          'At the edge of the forest',
-          'Inside a castle',
-          'On an island beach',
-          'At a subway station',
+          { key: 'A', label: 'A big bear' },
+          { key: 'B', label: 'A mother wolf' },
+          { key: 'C', label: 'A black panther' },
         ],
-        correctAnswer: 'At the edge of the forest',
-        explanation: "Paragraph 1 mentions: 'Arka stood at the edge of the great green forest.'",
-        targetWord: 'Forest',
-        hintsEnabled: false,
+        correctKey: 'B',
+        proofSentence: 'One night, a mother wolf found him in her cave.',
       },
-    ],
-  },
-  {
-    id: 'story_2',
-    title: 'Secrets of the Sunken Island',
-    region: 'Lost Island',
-    cefr: 'A2',
-    targetWords: ['Island', 'Bridge', 'River', 'Shell', 'Discover'],
-    synopsis: 'Crossing the rope bridge to a secluded island where coconut palms hide an ancient pier.',
-    paragraphs: [
-      'Beyond the swift blue river lay an isolated island. A wooden suspension bridge swayed gently in the coastal breeze.',
-      'Arka carefully crossed the planks. Beneath his boots, crystal waters revealed colorful reef fish swimming between coral branches.',
-      "On the sandy shore, coconut trees rustled. He discovered strange shell carvings marking the way to an old explorer's pier.",
-    ],
-    comprehensionQuestions: [
       {
-        id: 'sq_2_1',
-        type: 'MULTIPLE_CHOICE',
-        prompt: 'How did Arka cross to the isolated island?',
+        prompt: 'What does a tiger fear?',
         options: [
-          'Via a wooden suspension bridge',
-          'By swimming',
-          'In a helicopter',
-          'On a horse',
+          { key: 'A', label: 'Water' },
+          { key: 'B', label: 'Fire' },
+          { key: 'C', label: 'Trees' },
         ],
-        correctAnswer: 'Via a wooden suspension bridge',
-        explanation: "The text states 'A wooden suspension bridge swayed gently in the coastal breeze.'",
-        targetWord: 'Bridge',
-        hintsEnabled: false,
+        correctKey: 'B',
+        proofSentence: 'There is only one thing a tiger fears. It is fire.',
       },
-    ],
-  },
-  {
-    id: 'story_3',
-    title: 'Echoes of the Roman Pillars',
-    region: 'Ancient Ruins',
-    cefr: 'A2–B1',
-    targetWords: ['Ruins', 'Pillar', 'Ancient', 'Monumental', 'Archaeology'],
-    synopsis: 'Standing before towering Roman arches weathered by centuries of rain and time.',
-    paragraphs: [
-      'The jungle suddenly gave way to a grand valley of white and ochre stone. Ancient Roman ruins stood proud against the blue sky.',
-      'Monumental pillars carved with leaves of laurel supported crumbled stone arches. Ivy and wild roses wound around the pedestals.',
-      'Arka ran his fingers across the engraved Latin letters. Here, archaeology was not just studying the past—it felt alive.',
-    ],
-    comprehensionQuestions: [
+    ]);
+    return {
+      id: 'story_1',
+      regionId: 'forest',
+      stageNumber: 1,
+      title: 'Mowgli and the Red Flower',
+      region: 'Forest',
+      level: 'A1-A2',
+      cefr: 'A1-A2',
+      targetWords: [],
+      summaryId,
+      synopsis: summaryId,
+      paragraphs: [
+        'A long time ago, a small boy got lost in a big jungle in India. His name was Mowgli. One night, a mother wolf found him in her cave. "He is so small," she said. "I will keep him." Father Wolf agreed, and Mowgli grew up with the wolf family.',
+        'Mowgli learned many things in the jungle. Baloo, the big brown bear, taught him the rules of the forest. Bagheera, the black panther, taught him to climb trees and find water. He also showed Mowgli how to follow tracks on a trail. "Walk quietly, little brother," Bagheera said. "Look, listen, and learn."',
+        'But there was a danger in the jungle. Shere Khan, a big and angry tiger, did not like people. "Give me the boy!" he shouted at the wolves. The wolves were afraid, but they stayed close to Mowgli. That night, Bagheera whispered, "There is only one thing a tiger fears. It is fire."',
+        'Mowgli was brave. He ran to a village near the jungle. He took a burning branch from a fire and carried it back through the dark trees. The next day, Shere Khan came again. This time, Mowgli held the fire high above his head. The tiger saw the bright flames and ran away.',
+        'All the animals were happy, and the jungle was quiet again. Mowgli knew that he had a home with his wolf family and his friends. Later, he visited the people in the village, but he never forgot the jungle.',
+      ],
+      questions,
+      comprehensionQuestions,
+    };
+  })(),
+  (() => {
+    const summaryId =
+      'Jim Hawkins menemukan peta harta karun milik seorang pelaut tua, berlayar ke sebuah pulau, dan mengetahui bahwa koki kapal menyimpan rahasia.';
+    const { questions, comprehensionQuestions } = buildStoryQuestions('sq_2', [
       {
-        id: 'sq_3_1',
-        type: 'MULTIPLE_CHOICE',
-        prompt: 'What supported the crumbled stone arches?',
-        options: ['Monumental pillars', 'Wooden sticks', 'Metal chains', 'Giant mushrooms'],
-        correctAnswer: 'Monumental pillars',
-        explanation: "'Monumental pillars carved with leaves of laurel supported crumbled stone arches.'",
-        targetWord: 'Pillar',
-        hintsEnabled: false,
-      },
-    ],
-  },
-  {
-    id: 'story_4',
-    title: 'Climbing the Frozen Precipice',
-    region: 'Mountain Passage',
-    cefr: 'B1',
-    targetWords: ['Mountain', 'Summit', 'Precipice', 'Shelter', 'Trek'],
-    synopsis: 'Enduring icy winds on rocky switchbacks to conquer the mountain summit.',
-    paragraphs: [
-      'The air grew thin and cold as the trail climbed into the high peaks. Jagged cliffs bordered dizzying precipices.',
-      'Arka pulled his explorer coat tighter. Snow swirled across the rocky ledges, but he continued his trek upward.',
-      'As the sun broke through alpine clouds, he reached the summit. Before him lay a panorama of mountains stretching to infinity.',
-    ],
-    comprehensionQuestions: [
-      {
-        id: 'sq_4_1',
-        type: 'MULTIPLE_CHOICE',
-        prompt: 'What did Arka reach when the sun broke through alpine clouds?',
-        options: ['The summit', 'The ocean beach', 'A subway train', 'His classroom'],
-        correctAnswer: 'The summit',
-        explanation: "'As the sun broke through alpine clouds, he reached the summit.'",
-        targetWord: 'Summit',
-        hintsEnabled: false,
-      },
-    ],
-  },
-  {
-    id: 'story_5',
-    title: 'The Luminescent Vault',
-    region: 'Crystal Cave',
-    cefr: 'B1–B2',
-    targetWords: ['Cavern', 'Luminescence', 'Stalactite', 'Subterranean', 'Decipher'],
-    synopsis: 'Uncovering the mythical crystal chamber where ancient lexicons glow in the dark.',
-    paragraphs: [
-      'Descending beneath the mountain roots, Arka entered a vast subterranean cavern. No torches were needed here.',
-      'Clusters of cyan and violet crystals bathed the stalactites in a gentle luminescence.',
-      'In the center of the hall rested a stone podium with glowing runes. Arka paused, prepared to decipher the final riddle of Word Explorer.',
-    ],
-    comprehensionQuestions: [
-      {
-        id: 'sq_5_1',
-        type: 'MULTIPLE_CHOICE',
-        prompt: 'Why were torches not needed inside the subterranean cavern?',
+        prompt: "What did Jim find in the old sailor's sea chest?",
         options: [
-          'Crystals bathed the cavern in gentle luminescence',
-          'The sun was shining underground',
-          'There was electric neon lighting',
-          'Arka closed his eyes',
+          { key: 'A', label: 'A key' },
+          { key: 'B', label: 'A map' },
+          { key: 'C', label: 'A parrot' },
         ],
-        correctAnswer: 'Crystals bathed the cavern in gentle luminescence',
-        explanation:
-          "Paragraph 2 explains: 'Clusters of cyan and violet crystals bathed the stalactites in a gentle luminescence.'",
-        targetWord: 'Luminescence',
-        hintsEnabled: false,
+        correctKey: 'B',
+        proofSentence: 'Inside, Jim found a map.',
       },
-    ],
-  },
+      {
+        prompt: "Where was Jim when he heard Silver's secret plan?",
+        options: [
+          { key: 'A', label: 'In an apple barrel' },
+          { key: 'B', label: 'In the cave' },
+          { key: 'C', label: 'In the inn' },
+        ],
+        correctKey: 'A',
+        proofSentence: 'Jim was hungry and climbed into an empty apple barrel on the deck.',
+      },
+    ]);
+    return {
+      id: 'story_2',
+      regionId: 'island',
+      stageNumber: 2,
+      title: 'The Map of Treasure Island',
+      region: 'Island',
+      level: 'A2',
+      cefr: 'A2',
+      targetWords: [],
+      summaryId,
+      synopsis: summaryId,
+      paragraphs: [
+        'Jim Hawkins lived with his mother in a small inn by the sea. One stormy night, an old sailor died at the inn and left a heavy sea chest. Inside, Jim found a map. On the map there was a big red cross on an island. "It is a treasure map!" Jim said.',
+        "Jim showed the map to Doctor Livesey and Squire Trelawney, two kind men from the town. They bought a ship called the Hispaniola and found a crew. The ship's cook was a friendly man named Long John Silver. He walked with a wooden crutch, and he had a parrot on his shoulder. Everyone liked him.",
+        'One evening, Jim was hungry and climbed into an empty apple barrel on the deck. Suddenly, he heard voices. It was Silver and some sailors! "When we find the treasure," Silver said quietly, "we will take it all for ourselves." Jim understood the truth. Silver and his men were pirates. Quickly, Jim told the doctor, the squire, and Captain Smollett.',
+        'When the ship reached the island, Jim followed the map through the forest. There he met a strange man named Ben Gunn, who had lived alone on the island for three years. "I found the treasure long ago," Ben said. "I moved it to my cave." Jim and his friends went to the cave and found chests full of gold coins.',
+        'The pirates were angry, but Jim and his friends were ready and brave. They carried the treasure to the ship and sailed home. Silver escaped in a port far away, with a small bag of coins and his parrot on his shoulder. Jim never forgot the old map.',
+      ],
+      questions,
+      comprehensionQuestions,
+    };
+  })(),
+  (() => {
+    const summaryId =
+      'Androcles, seorang budak yang melarikan diri, menolong seekor singa di dalam gua; bertahun-tahun kemudian singa itu mengenalinya di arena Roma.';
+    const { questions, comprehensionQuestions } = buildStoryQuestions('sq_3', [
+      {
+        prompt: "What did Androcles take out of the lion's paw?",
+        options: [
+          { key: 'A', label: 'A thorn' },
+          { key: 'B', label: 'A stone' },
+          { key: 'C', label: 'A rope' },
+        ],
+        correctKey: 'A',
+        proofSentence: 'Androcles saw a long thorn in it. Slowly, he pulled the thorn out.',
+      },
+      {
+        prompt: 'Why did the people in the arena shout "Free them both!"?',
+        options: [
+          { key: 'A', label: 'They were afraid of the lion' },
+          { key: 'B', label: 'They saw that the man and the lion were friends' },
+          { key: 'C', label: 'They wanted the show to end' },
+        ],
+        correctKey: 'B',
+        proofSentence: 'It was the same lion! It came close, lay down at his feet, and licked his hands.',
+      },
+    ]);
+    return {
+      id: 'story_3',
+      regionId: 'ancient-rome',
+      stageNumber: 3,
+      title: 'Androcles and the Lion',
+      region: 'Ancient Rome',
+      level: 'A2-B1',
+      cefr: 'A2-B1',
+      targetWords: [],
+      summaryId,
+      synopsis: summaryId,
+      paragraphs: [
+        'Long ago, in the Roman Empire, there was a slave called Androcles. His master was cruel, and one day Androcles decided to escape. He ran far away from the city, across hot and dry land, until he found a cave to hide in.',
+        'Soon he heard a loud sound outside. A huge lion came into the cave, limping and groaning. Androcles was very afraid, but the lion did not attack him. It held up its paw, and Androcles saw a long thorn in it. Slowly, he pulled the thorn out. The lion licked his hand like a friendly dog.',
+        'From that day, the lion and the man lived together in the cave. The lion brought meat from the hills, and Androcles cooked it on a fire. They stayed together for three years.',
+        'But one day, Roman soldiers found Androcles and took him back to Rome. The law was hard: a runaway slave had to face a wild animal in the arena. On the day of the show, thousands of people filled the great stone building. The gate opened, and a hungry lion ran out.',
+        'Androcles stood still, but the lion stopped and looked at him. It was the same lion! It came close, lay down at his feet, and licked his hands. The crowd was silent, and then they began to cheer. "Free them both!" the people shouted. The emperor listened to the crowd. He set the man and the lion free, and they walked out of the arena together.',
+      ],
+      questions,
+      comprehensionQuestions,
+    };
+  })(),
+  (() => {
+    const summaryId =
+      'Heidi, gadis kecil yatim piatu, tinggal bersama kakeknya di pegunungan Alpen, merindukan rumahnya saat tinggal di kota, lalu kembali ke gunung dan bersahabat dengan Clara.';
+    const { questions, comprehensionQuestions } = buildStoryQuestions('sq_4', [
+      {
+        prompt: "Where did Heidi's grandfather live?",
+        options: [
+          { key: 'A', label: 'In a house in Frankfurt' },
+          { key: 'B', label: 'In a small wooden hut on a mountain' },
+          { key: 'C', label: 'In the village near the lake' },
+        ],
+        correctKey: 'B',
+        proofSentence: 'He lived alone in a small wooden hut high above the village.',
+      },
+      {
+        prompt: 'Why did Heidi become thin and pale in the city?',
+        options: [
+          { key: 'A', label: 'She was sick of the doctor' },
+          { key: 'B', label: 'She missed the mountains and her grandfather' },
+          { key: 'C', label: 'She did not like Clara' },
+        ],
+        correctKey: 'B',
+        proofSentence:
+          'She missed the mountains, the goats, and her grandfather so much that she became thin and pale.',
+      },
+    ]);
+    return {
+      id: 'story_4',
+      regionId: 'mountain',
+      stageNumber: 4,
+      title: 'Heidi in the Mountains',
+      region: 'Mountain',
+      level: 'B1',
+      cefr: 'B1',
+      targetWords: [],
+      summaryId,
+      synopsis: summaryId,
+      paragraphs: [
+        'Heidi was a little orphan girl who lived in a village in Switzerland with her aunt Dete. When Heidi was five years old, her aunt took her up a steep mountain path to live with her grandfather. He lived alone in a small wooden hut high above the village. The people in the village called him the Alm-Uncle because he was a calm and serious man.',
+        "At first, the old man did not smile much, but Heidi was not afraid of him. She slept on a bed of soft hay, drank fresh goat's milk, and played in the green valley with her new friend Peter, the young goatherd. Every morning they climbed the slope with the goats, and in the evening Heidi watched the snowy peaks turn red in the sunset. Her grandfather became happier, too.",
+        'After a few years, Aunt Dete came back and took Heidi to the big city of Frankfurt. There Heidi became a companion to Clara, a kind girl who could not walk. Heidi liked Clara, but she felt lonely between the tall buildings. She missed the mountains, the goats, and her grandfather so much that she became thin and pale. "I want to go home," she said sadly. The doctor agreed: "The mountain air will make her well again."',
+        "So Heidi returned to the mountains, and her grandfather welcomed her with open arms. The next summer, Clara came to visit. In the clean air, Clara drank goat's milk and sat outside every day. One sunny morning, with Heidi and Peter beside her, Clara stood up and took her first steps. Everybody was amazed, and the grandfather smiled with tears in his eyes. From that day, the mountain was full of friends.",
+      ],
+      questions,
+      comprehensionQuestions,
+    };
+  })(),
+  (() => {
+    const summaryId =
+      'Ali Baba menemukan gua rahasia yang terbuka dengan kata sandi "Open, Sesame"; pelayannya yang cerdik, Morgiana, menggagalkan rencana para pencuri.';
+    const { questions, comprehensionQuestions } = buildStoryQuestions('sq_5', [
+      {
+        prompt: 'What were the magic words that opened the rock?',
+        options: [
+          { key: 'A', label: 'Open, Sesame!' },
+          { key: 'B', label: 'Open, Barley!' },
+          { key: 'C', label: 'Close, Sesame!' },
+        ],
+        correctKey: 'A',
+        proofSentence: "Their leader shouted, 'Open, Sesame!' and the rock opened like a door.",
+      },
+      {
+        prompt: 'How did Morgiana stop the thieves from finding the right house?',
+        options: [
+          { key: 'A', label: 'She drew the same mark on every door' },
+          { key: 'B', label: 'She hid Ali Baba in the cave' },
+          { key: 'C', label: 'She locked the front door' },
+        ],
+        correctKey: 'A',
+        proofSentence:
+          'She drew the same mark on every door in the street, so the thieves could not find the right house.',
+      },
+    ]);
+    return {
+      id: 'story_5',
+      regionId: 'cave',
+      stageNumber: 5,
+      title: 'Ali Baba and the Secret Cave',
+      region: 'Cave',
+      level: 'B1-B2',
+      cefr: 'B1-B2',
+      targetWords: [],
+      summaryId,
+      synopsis: summaryId,
+      paragraphs: [
+        'Ali Baba was a poor woodcutter who lived in Persia with his wife. One day, while he was cutting wood in the forest, he heard horses and quickly climbed a tree to hide. Forty thieves rode up to a large rock. Their leader shouted, "Open, Sesame!" and the rock opened like a door.',
+        'When the thieves had gone, Ali Baba came down and tried the magic words himself. The rock opened again. Inside the cave, he saw gold, silver, jewels, and silk piled up to the roof. He took a few bags of gold, said "Close, Sesame!" and hurried home. His greedy brother Cassim made him tell the secret and ran to the cave at once. But in his excitement, Cassim forgot the password, and he could not get out. When the thieves came back, they chased him away, and he never dared to return.',
+        "The thieves wanted revenge. Their leader found out where Ali Baba lived and marked the door with chalk. But Morgiana, Ali Baba's clever servant, noticed the mark. She drew the same mark on every door in the street, so the thieves could not find the right house.",
+        'The leader did not give up. He came to Ali Baba\'s house as a rich oil merchant, with many large jars on his mules, and the thieves were hiding inside the jars. That night, Morgiana went to the courtyard to get some oil. Suddenly, she heard a whisper from one of the jars: "Is it time?" Morgiana stayed calm. "Not yet," she answered quietly, and she ran to call the town guards.',
+        "The guards arrived and arrested the thieves. Ali Baba was very grateful. He gave Morgiana her freedom, and later she married his son. The secret cave and its treasure belonged to Ali Baba's family, and they used the gold to help the poor.",
+      ],
+      questions,
+      comprehensionQuestions,
+    };
+  })(),
 ];

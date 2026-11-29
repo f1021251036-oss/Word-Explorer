@@ -93,7 +93,7 @@ export function HandDrawnWindingTrail({
 
 interface TactileSignpostButtonProps {
   label: string;
-  subLabel?: string;
+  subLabel?: ReactNode;
   icon?: ReactNode;
   onClick: () => void;
   disabled?: boolean;

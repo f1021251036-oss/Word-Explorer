@@ -1,0 +1,175 @@
+==================== MASTER BRIEF (READ THIS FIRST, COMPLETELY) ====================
+
+WHAT THIS DOCUMENT IS
+ONE instruction document with TWO steps for an existing English-learning app (adventure theme, Indonesian interface, runs as a website, used mostly on phones). Do only the step I allow, then stop at [STOP] and wait for my approval.
+
+THE JOB
+The BEASTS tab shows 8 companion animals as flat 2D icons inside circles. I want:
+1. All 8 beasts turned into attractive, characterful 3D figures that do NOT look like default shapes.
+2. Two skills per beast that really help students answer quiz questions, without ever giving the answer away.
+
+THE 8 BEASTS (existing names, roles, and unlock rules; keep them exactly as they are)
+1. Rusty the Forest Fox (Red Fox, "Quick Reflexes") - currently Active
+2. Echo the Jungle Parrot (Macaw, "Vocabulary Mimic") - selectable
+3. Splash the Island Otter (River Otter, "Curious Fisher") - locked: streak 14 hari
+4. Zephyr the Desert Fennec (Fennec Fox, "Acuity Listener") - locked: streak 21 hari
+5. Sol the Mountain Hawk (Golden Hawk, "Apex Scout") - locked (use the existing rule)
+6. Aurelius the Celestial Griffin (Mythical Griffin, "Ancient Wisdom") - locked, "Mitologis" badge
+7. Ignis the Solar Phoenix (Flame Phoenix, "Endless Resilience") - locked, "Mitologis" badge
+8. Azure the Crystal Dragon (Crystal Drake, "Omni Lexicon") - locked, "Mitologis" badge
+
+GLOBAL RULES (ALWAYS APPLY)
+G1. [STOP] means: end your reply, write no code for the next step, and wait. Never assume approval.
+G2. This is an upgrade, NOT a rewrite. Edit existing files; keep file names, exported names, function names, and data field names. Create new files only when needed.
+G3. READ BEFORE YOU EDIT. Open every file you will change plus the files it imports and the files that import it. Never edit from assumptions. Never invent file contents, paths, or package names. Tell me which files you will touch before changing them.
+G4. NEVER change: scoring (XP, stars, streak formulas, the daily streak), level unlocking rules, beast unlocking rules (streak 14, streak 21, "Mitologis", and so on), progress saving, login, routing rules, quiz content, the Lexicon data text, the Lore story text, or colors.css. Do not rename beasts or change their English names, subtitles, or descriptions. Do not change the "Pilih" / "Aktif" / locked button behavior.
+G5. Use the design tokens from colors.css for all UI. Exception: the 3D module may read the raw palette variables (for example --honey, --terracotta, --cream, --lagoon, --plum, --brick, --bark, --sand, --leaf, --ink, --base-700) through ONE helper getPaletteColor(name) that reads the CSS variable at runtime and has a hard-coded fallback hex. No other raw colors, and no blue/purple/neon outside the palette.
+G6. Do not break what already works: the scroll fix, the map image loading, the mobile layout and icon system, the corrected input border, the shared button base, and the sound manager.
+G7. Complete, working code only. No placeholders, no TODOs. After editing, check every import, prop, hook dependency, CSS class, token, and data field you touched.
+G8. New dependencies: reuse what the project already has. Add `three` ONLY if no 3D library exists; pin an exact version at least two weeks old, load it with a dynamic import only on the Beasts route and the quiz skill bar (never in the main bundle), and report the bundle size before and after. No external model files, textures, or CDNs: every model is built in code from primitives, and textures are generated in code. No copyrighted assets.
+G9. If you cannot see a file or something is ambiguous, ask ONE clear question and stop. If a reply is too long, continue automatically in the next message and write "CONTINUING: Step [n], Part [x], [what remains]". Never skip or shorten work and never leave a half-written file.
+G10. Mobile-first. Everything works from 320px to 1920px, touch, mouse, and keyboard, with browser text size up to 130%, prefers-reduced-motion respected, tap targets at least 44px, WCAG AA contrast, and no horizontal overflow.
+G11. Write explanations to me in Indonesian. Keep code and variable names in English. Learner-facing text is Indonesian, except the existing English beast names and descriptions.
+G12. QUALITY GATE at the end of Step 2: if you can run commands, run the build, linter, and type check and fix every error and warning you caused; if you cannot, trace the code paths manually and list what you verified. Verify: the app starts, the Beasts page opens, a full level of 10 questions completes, XP, streak, stars, and progress still save, and there are no new console errors. Report honestly what you verified and what you could NOT verify. Never claim something works if you did not check it.
+G13. End EVERY reply with: "PROGRESS: Step [n] done. Waiting for: [what I need to approve]. Next: [next step or finished]."
+G14. Show only changed code (diffs or snippets), except for new files. For every changed file, say in one or two sentences what changed and confirm that logic and scoring are untouched.
+
+START NOW: Begin Step 1 only. Then stop and wait.
+
+
+==================== STEP 1: INSPECT AND PLAN (CHANGE NO CODE) ====================
+
+Report all of the following. Change no code in this step.
+
+1. CURRENT STATE: the Beasts screen, its data file and fields, how "Pilih / Aktif / locked" and the unlock rules work (which stored value says which beast is active), how the 2D icons are drawn, the quiz question components and their identifiers for the 10 question types, how the level queue, hints (clue, clue2, hintsEnabled), the highest-level detection, and the existing scoring mechanism work, and where progress and quiz state are stored. State whether a 3D library or WebGL code already exists.
+2. 3D APPROACH (confirm or improve my plan; keep it unless you can prove a problem):
+   - Models are built in code (procedural, from rounded primitives: spheres, capsules, tapered cylinders, cones, extruded shapes, plus a few custom geometries), no external files.
+   - Only ONE shared WebGL renderer exists at any time. Never create one canvas per card (mobile browsers lose contexts after about 8 to 16). The grid shows pre-rendered posters of each beast (rendered once with the shared renderer, at most 512 x 512, device pixel ratio capped at 2, cached in memory and in the existing storage with a version key). Live, animated 3D runs only in (a) the card of the ACTIVE beast and (b) a detail dialog opened by tapping any card. At most 2 live canvases at the same time; pause the render loop when the tab is hidden or the canvas is off screen (IntersectionObserver); dispose geometries, materials, and textures on unmount.
+   - Fallbacks: if WebGL is unavailable or fails, or the device is low-end (navigator.deviceMemory at most 2, hardwareConcurrency at most 4, or a context-lost event), or prefers-reduced-motion is on, show the posters (or, if posters cannot be rendered, a simplified flat SVG illustration of each beast in the same palette) with no live 3D and no particles. The page must never be blank or crash.
+   - Touch behavior: canvases use touch-action: pan-y so vertical page scrolling always works; rotate the model only on a clearly horizontal drag; never call preventDefault on vertical touch moves. The renderer lives outside the React render cycle, with stable keys, so the Beasts page never remounts or jumps to the top while scrolling.
+   - Budgets: under 150,000 triangles in the live scene, one model under 25,000 triangles, 30 to 60 fps for the live viewer on a mid-range phone, total poster generation under 2 seconds on a mid-range phone (render posters lazily and in small batches if needed).
+3. ART DIRECTION (see the style bible below): describe in words how each of the 8 beasts will look (shape, colors by palette name, accessory, pose, idle animation), and describe how the Beasts card, locked state, active state, and detail dialog will look. Do not skip any beast.
+4. SKILLS: confirm the skill table below against the real question components. List, for each of the 10 question types, the exact identifier used in the code, the data available at the moment the question is shown (options, target word, grid, letters, chips), and where the skill hook will go. Mark any skill that cannot be built safely and propose the closest alternative.
+5. DATA CHECKS: report which Lexicon fields exist for category/topic, part of speech, example sentence, and root/etymology, and how many words lack each. Do NOT add data yet.
+6. RISK LIST: the 10 things most likely to go wrong (performance on phones, WebGL context loss, scroll conflicts, bundle size, skills breaking scoring, and so on) and how you will prevent each.
+7. FILES you expect to create and change in Step 2.
+8. Anything you need me to decide (ask all questions at once).
+
+[STOP]
+
+
+==================== STEP 2: BUILD AND VERIFY ====================
+(Start only after I write "Step 1 approved. Proceed to Step 2.")
+
+Work through Parts A, B, C, D in order, in one run. If you hit your output limit, continue automatically with the "CONTINUING" rule.
+
+------- PART A: THE 3D BEASTS -------
+
+STYLE BIBLE (applies to ALL 8, so they look like one collectible set)
+- Look: a chunky "designer vinyl toy" style. Rounded forms, a big head (about 40 percent of the body height), short strong limbs, big glossy eyes with white highlights and a gentle expression, a clear friendly silhouette that is recognizable from a 3/4 front view even at 96px.
+- Shading: toon shading (MeshToonMaterial with a generated 3 to 4 step gradient map), a thin dark outline made with an inverted-hull mesh in the ink color, one soft rim light, and a soft blob shadow on a small pedestal. No default gray spheres, no plain MeshStandardMaterial look, no T-pose, no symmetrical stiff pose.
+- Colors: only palette colors through getPaletteColor, plus tints and shades made by mixing toward --ink or --cream. Every beast has a main color, a secondary color, and an accent color from the palette.
+- Every beast wears or carries its own explorer accessory, so none looks like a default animal.
+- Every beast has a unique pose and an idle animation (breathing, blink every 3 to 6 seconds, one signature move). Animations use transform only, run at most 60 fps, and stop when reduced motion is on.
+- Tap or click: a short reaction animation (about 600 ms) and, if the sound manager exists, one small synthesized sound cue in the same instrument family. Selecting a beast ("Pilih") plays a short pop with sparkles in palette colors.
+- Mythic beasts ("Mitologis") get a gold rim on the pedestal and a few tiny shimmer particles (instanced points, at most 40), no lens flare, no bloom.
+- Locked beasts: the same model rendered as a flat dark silhouette (ink and base colors) with a visible rim outline and a lock seal icon; tapping rotates it slowly but shows nothing else. Keep the existing unlock text ("Streak 14 hari", "Mitologis").
+- Card layout: keep the existing card layout, texts, and buttons. The 3D figure rises slightly out of the existing circular pedestal at the top of the card without covering the title.
+- Accessibility: every 3D view has role="img" and an Indonesian aria-label describing the beast; cards stay keyboard focusable with a visible focus ring; no information is shown only through motion.
+
+THE EIGHT DESIGNS
+1. Rusty the Forest Fox: terracotta and honey body, cream chest and tail tip, big ears with ink tips, a leaf-green scarf, aviator goggles pushed up on the forehead (sand frame), a small satchel with a rolled map. Pose: sitting alert, tail curled around the feet. Idle: alternate ear flick, tail sway.
+2. Echo the Jungle Parrot: brick-red body, honey and sand wing coverts, lagoon flight feathers, cream face patch, a big curved sand beak, small headphones with sand ear cups. Pose: head tilted, one wing slightly raised. Idle: beak opens as if speaking, tiny floating music-note shapes (low-poly, a few at a time), a wing flap on tap.
+3. Splash the Island Otter: bark-brown fur, cream muzzle and belly, thin whiskers, a snorkel mask pushed up on the forehead (lagoon strap), a honey gold coin held up in one paw. Pose: standing on a small lagoon-colored wave disc. Idle: coin flip, whisker twitch, a few water droplets.
+4. Zephyr the Desert Fennec: sand and parchment fur, huge ears with terracotta-light insides, small ink nose, a honey desert-wrap scarf, small round goggles on the forehead. Pose: leaning forward, listening. Idle: ears swivel independently, faint sound-wave rings.
+5. Sol the Mountain Hawk: bark, honey, and sand plumage, cream chest, a friendly strong beak, small pilot cap with a feather, a map tube strapped across the chest. Pose: wings half-spread on a small snowy rock pedestal. Idle: wing shrug, head scans left and right.
+6. Aurelius the Celestial Griffin (mythic): eagle head with a laurel wreath (leaf), lion body in sand and honey, wings in cream and plum-light with honey-tipped feathers, a tiny marble column pedestal (parchment). Pose: proud, wings lifted. Idle: slow wing breathing, a gold shimmer sweeping over the laurel.
+7. Ignis the Solar Phoenix (mythic): honey, terracotta, and brick body, a crest and long tail made of layered flame-shaped feathers (sand and cream tips), a small sun-disc halo behind the head, glowing emissive tips. Pose: perched, tail fanned. Idle: flame feathers flicker (sway and scale), a few ember particles rising.
+8. Azure the Crystal Dragon (mythic): lagoon and plum-light faceted crystal scales (flat shading, slight emissive), small crystal horns and wings, a chubby friendly face, a curled tail with a crystal tip, a small lantern charm on the neck. Pose: standing on a crystal cluster. Idle: a shimmer sweeps across the crystals, tail swish, slow breathing.
+
+IMPLEMENTATION
+- Create one module (for example src/beasts3d/) with: the lazy-loaded renderer manager (one shared renderer, poster generator, live viewer API: mount(canvas, beastId), setLocked(bool), tapReaction(), dispose()), one builder function per beast, the shared toon material and outline helpers, getPaletteColor, the fallback SVG set, and the capability detection. Keep beast data in the existing data file; only ADD fields (for example modelId, accessories, skills) and never rename or remove existing fields.
+- Build the Fox first as the quality benchmark, check it against the style bible, then build the other seven to match it.
+- Update the Beasts screen: posters in the grid, live viewer for the active card, the detail dialog (drag to rotate, tap reaction, Indonesian description of the beast and its two skills), the locked silhouette state, and the loading placeholder (a skeleton using tokens) while 3D loads.
+- Make sure the Beasts page scrolls normally on phones, never remounts when posters finish, and never causes layout shift (reserve the card image size).
+
+------- PART B: THE SKILL SYSTEM -------
+
+PRINCIPLES (ANSWER-SAFETY RULES, STRICT)
+S0. Only the ACTIVE beast's skills are usable. Locked beasts show their skills as a locked preview. Read the active beast from the existing store; do not change how it is chosen or unlocked.
+S1. A skill may give PARTIAL help only. It must never reveal the correct answer, remove the correct option, or leave the correct answer as the only remaining option.
+S2. One skill per question at most (Echo's audio help is the only exception, because it reveals nothing). Skills can only be used while a question is open and not yet checked.
+S3. Use limits are per level attempt (see the table). Usage is stored together with the quiz attempt state, so a refresh cannot reset the uses mid-level; a restarted level resets them.
+S4. Scoring is untouched. XP, stars, and the streak formulas do not change. Skills only change what the student sees. Record "skillsUsed" in a SEPARATE storage key, for display only. Report in ASSUMPTIONS that skills make levels easier and that I may want a star or XP rule later (do NOT build it now).
+S5. The highest level has no hints, so it has NO skills either. Reuse the existing per-level flag (hintsEnabled) or add skillsEnabled that defaults to the same value. Echo's audio help stays available there (accessibility), nothing else.
+S6. Skills are data-driven: one config file lists id, beastId, nameId (Indonesian), descriptionId, mechanic, applicableTypes, usesPerLevel, cooldownMs. UI and logic read this file only.
+S7. If a skill cannot apply to the current question (wrong type, missing data), its button shows the reason in Indonesian ("Tidak berlaku di soal ini") and NO use is consumed. If the needed data is missing for a word, the same applies.
+S8. Never invent vocabulary data. If a skill needs data the Lexicon lacks, the skill is unavailable for that word and you report the count. Roots (rootHint) may be added only where a real Latin, Greek, or well-known prefix/suffix origin exists; list every added rootHint for my review; never add one if unsure.
+S9. Every effect must also be keyboard accessible and announced to screen readers (aria-live polite), and must not shift the layout.
+
+MECHANICS
+- ELIMINATE(n): fade and disable n WRONG options (never the correct one), always leaving at least 2 selectable options.
+- FIRST_STEP: word hunt = pulse the cell where the target word starts for 2 seconds; scrambled letters = lock the correct first letter in its place; sentence builder = highlight the correct first chip.
+- AUDIO_ASSIST: listen and type = slow replay of the word (speech rate about 0.6); multiple choice and true or false = read the prompt aloud; fill in the blank = read the sentence aloud with a short beep in place of the blank. Uses the browser speech synthesis; if no English voice exists, show a friendly message and consume nothing.
+- WARM_UP: before the level starts (a short skippable intro sheet, no change to the level flow or the scoring): the level's 10 words with audio buttons; the student may flip at most 3 cards to see a meaning. Once per level.
+- MASKED_EXAMPLE: show the Lexicon example sentence of the target word with every occurrence of the word (case-insensitive, including simple plural, -ed, and -ing forms) replaced by "_____". If the masked sentence still contains the word or its Indonesian meaning, refuse and consume nothing.
+- LETTER_SIEVE: word hunt only; fade every grid cell whose letter does not occur in the target word. Never fade a cell that belongs to the target word.
+- PARTIAL_CHECK: scrambled letters and sentence builder only; mark which already-placed tiles or chips are in the correct position (check icon plus text, not color alone), and say nothing about the missing ones.
+- LENGTH_FIRST: listen and type and fill in the blank; show blanks for the number of letters plus the first letter. For words of 3 letters or fewer, show only the count.
+- DIRECTION_SCOUT: word hunt only; say the direction (mendatar, menurun, atau diagonal) and whether the word is in the top, middle, or bottom third of the grid. Never give an exact row or column.
+- ROADMAP: before the level, show the 10 question types in order (names only, no words) and, ONLY if the app already stores per-word results, the words the student missed in earlier attempts. If that data does not exist, show the roadmap only. Once per level.
+- ROOT_CLUE: show the verified rootHint (for example the origin of a prefix, suffix, or root and its general meaning), never the word's translation and never the word itself. Applies to multiple choice, true or false, and fill in the blank.
+- SECOND_CHANCE: the student arms the skill BEFORE pressing "Periksa Jawaban". If the first attempt is wrong, show "Hampir! Coba sekali lagi" without showing the correct answer and without reporting anything to the scoring mechanism; allow exactly one more attempt. Only the final result is reported, once. If the second attempt is also wrong, the normal wrong flow runs (explanation, re-queue). If the first attempt is right, the skill is not consumed.
+- CLUE_BOOST: show the existing indirect clue and then the second clue (clue2) of the target word, using the existing hint data and UI style. Honors the hintsEnabled flag.
+- CATEGORY_HINT: show the word's part of speech and topic tag from the Lexicon (for example "kata benda, perlengkapan"). Not available for the category bucket type.
+
+THE 16 SKILLS (use these exact ids and numbers; map the type names to the real identifiers in the code)
+1. fox_trail | Jejak Setapak | Rusty | ELIMINATE(1) | multiple choice, picture tap, drag and match, category bucket (only if 3 or more buckets) | 2 per level
+2. fox_nose | Hidung Harta | Rusty | FIRST_STEP | word hunt, scrambled letters, sentence builder | 1 per level
+3. parrot_echo | Tiru Suara | Echo | AUDIO_ASSIST | listen and type, multiple choice, true or false, fill in the blank | unlimited, 2 s cooldown
+4. parrot_warmup | Pemanasan Kosakata | Echo | WARM_UP | before the level | 1 per level
+5. otter_coin | Koin Kuno | Splash | MASKED_EXAMPLE | multiple choice, picture tap, true or false, drag and match, fill in the blank | 2 per level
+6. otter_sieve | Saring Arus | Splash | LETTER_SIEVE | word hunt | 1 per level
+7. fennec_ears | Telinga Tajam | Zephyr | PARTIAL_CHECK | scrambled letters, sentence builder | 2 per level
+8. fennec_whisper | Bisikan Gurun | Zephyr | LENGTH_FIRST (and slow replay on listen and type) | listen and type, fill in the blank | 2 per level
+9. hawk_eye | Mata Elang | Sol | DIRECTION_SCOUT | word hunt | 1 per level
+10. hawk_map | Peta Ekspedisi | Sol | ROADMAP | before the level | 1 per level
+11. griffin_root | Akar Kata | Aurelius | ROOT_CLUE | multiple choice, true or false, fill in the blank | 2 per level
+12. griffin_shield | Perisai Reruntuhan | Aurelius | SECOND_CHANCE | scrambled letters, sentence builder, listen and type, fill in the blank | 1 per level
+13. phoenix_rebirth | Bangkit | Ignis | SECOND_CHANCE | multiple choice, picture tap, drag and match, category bucket, word hunt | 1 per level
+14. phoenix_flame | Napas Api | Ignis | ELIMINATE(2) | multiple choice, picture tap, drag and match (only when 4 or more options) | 1 per level
+15. dragon_omni | Omni Lexicon | Azure | CLUE_BOOST | all 10 types | 1 per level
+16. dragon_vault | Gudang Kristal | Azure | CATEGORY_HINT | all types except category bucket | 2 per level
+
+UI FOR SKILLS
+- Quiz screen: a compact skill bar (the active beast's small poster avatar plus its 2 skill buttons, each with a custom SVG icon, the Indonesian name, and the remaining uses such as "2x") placed so it never covers the question, the options, or the "Periksa Jawaban" button, and fits at 320px with 44px tap targets. Tapping a skill applies it immediately (SECOND_CHANCE skills show an "armed" state with a clear label). A long press or an info button shows the description and the question types it works on.
+- Disabled states: out of uses ("Habis di level ini"), not applicable ("Tidak berlaku di soal ini"), cooldown, locked level ("Tanpa bantuan di level ini"). Every state has text, not only color.
+- Beast card and detail dialog: list both skills with icon, name, short Indonesian description, uses per level, and "Berlaku untuk: ..." (type names in Indonesian). Locked beasts show the skills dimmed with the existing unlock condition.
+- Use existing tokens, the shared button base, and the sound manager (add a small synthesized "skill" cue in the same instrument family if the manager supports it). Respect reduced motion.
+
+INTEGRATION
+- One central SkillController (a hook or module) decides whether a skill is allowed, computes the effect data from the question payload, tracks uses, and exposes it to the question components. Each of the 10 question components receives an optional "skillEffect" prop and renders it (fade, pulse, lock, highlight, hint text). Add the minimum code to each component; do not change how answers are checked or reported.
+- Do not touch answer-checking, the scoring call, or the re-queue logic, except the SECOND_CHANCE flow which must wrap the existing check so that exactly ONE result reaches the scoring mechanism.
+
+------- PART C: AUTOMATED CHECKS -------
+
+Create a validation script (or dev-time test) and run it if you can:
+1. Config check: 16 skills, each with all fields, each beast has exactly 2, every type name maps to a real question type.
+2. Coverage matrix: skill x question type, and every one of the 10 question types is helped by at least 2 different beasts. Print the table.
+3. Answer-safety tests, run against the real question data of ALL levels, for every skill that applies: ELIMINATE never removes the correct option and leaves at least 2; FIRST_STEP and LETTER_SIEVE never touch or fade target cells wrongly; MASKED_EXAMPLE output never contains the target word, its simple inflections, or its Indonesian meaning; LENGTH_FIRST reveals at most the count and the first letter (count only for 3 letters or fewer); ROOT_CLUE and CATEGORY_HINT never contain the target word or its translation; DIRECTION_SCOUT never gives an exact row or column; SECOND_CHANCE sends exactly one result to scoring; CLUE_BOOST outputs only existing clue text; no skill is active on a level where hints are disabled (except audio help).
+4. Usage tests: uses per level are enforced, refresh does not reset uses, a restarted level resets them, one skill per question is enforced, skills cannot be used after a question is checked.
+5. Report the number of questions per skill where it was "not applicable because data is missing" and the list of words that received a rootHint.
+
+------- PART D: VERIFY AND REPORT -------
+
+Verify at 320, 375, 412, 768, 1024, and 1440 widths, in portrait and landscape:
+- Beasts page: posters appear, the active beast animates live, the detail dialog rotates by horizontal drag without blocking vertical scrolling, locked silhouettes look locked, and the page scrolls normally and never jumps to the top.
+- Only the planned number of WebGL contexts exist; leaving the page disposes them (check by repeatedly entering and leaving the Beasts page); the app does not slow down after 10 visits.
+- Fallbacks work: simulate WebGL unavailable, a lost context, reduced motion, and low-memory device mode; the page shows posters or SVGs and never goes blank.
+- Frame rate, poster generation time, and bundle size before and after (report what you could measure).
+- Skills: use each of the 16 skills on a real question and confirm the effect, the use counter, the disabled reasons, and that scoring, XP, streak, and stars behave exactly as before; confirm the highest level has no skills (except audio help).
+- Earlier fixes still work: scroll position, map image, mobile menu and top bar, colors, sounds.
+- A full level of 10 questions completes; progress saves; no new console errors; the app builds.
+If you cannot test on a real phone, use browser device emulation and say exactly which items you could NOT verify.
+
+Run the QUALITY GATE. Then write the FINAL REPORT: what was completed per part; the final description of each beast; the 16-skill table; the coverage matrix; ASSUMPTIONS (for example skills not applicable for missing data, rootHint additions); files created or changed; every new dependency with its reason; Quality Gate results; what was intentionally left untouched; and 10 manual checks I should do on my phone. [STOP]

@@ -78,38 +78,86 @@ export function AuthScreen({
   const [gisRendered, setGisRendered] = useState(false);
   const gisContainerRef = useRef<HTMLDivElement>(null);
 
+  const onGoogleCredentialRef = useRef(onGoogleCredential);
+  onGoogleCredentialRef.current = onGoogleCredential;
+
   useEffect(() => {
-    if (!googleWebClientId || !onGoogleCredential || !gisContainerRef.current) return;
-    if (mode !== 'login' && mode !== 'register') return;
+    if (!googleWebClientId || !onGoogleCredentialRef.current || !gisContainerRef.current) {
+      setGisRendered(false);
+      return;
+    }
+    if (mode !== 'login' && mode !== 'register') {
+      setGisRendered(false);
+      return;
+    }
+
+    let cancelled = false;
     let attempts = 0;
-    const initGis = () => {
+    let lastWidth = 0;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const renderGisButton = () => {
       const gis = window.google?.accounts?.id;
-      if (!gis || !gisContainerRef.current) return false;
-      gis.initialize({
-        client_id: googleWebClientId,
-        callback: (resp) => {
-          if (resp.credential) onGoogleCredential(resp.credential);
-        },
-      });
-      gisContainerRef.current.innerHTML = '';
-      gis.renderButton(gisContainerRef.current, {
+      const container = gisContainerRef.current;
+      if (!gis || !container) return;
+      const parentWidth = container.parentElement?.clientWidth ?? 0;
+      const targetWidth = parentWidth > 0
+        ? Math.min(360, Math.max(180, Math.floor(parentWidth)))
+        : 240;
+      if (Math.abs(targetWidth - lastWidth) < 4) return;
+      lastWidth = targetWidth;
+      container.innerHTML = '';
+      gis.renderButton(container, {
         theme: 'outline',
         size: 'large',
         text: 'continue_with',
         shape: 'rectangular',
+        width: targetWidth,
       });
+    };
+
+    const initGis = () => {
+      if (cancelled) return true;
+      const gis = window.google?.accounts?.id;
+      const container = gisContainerRef.current;
+      if (!gis || !container) return false;
+      gis.initialize({
+        client_id: googleWebClientId,
+        callback: (resp) => {
+          if (resp.credential) {
+            onGoogleCredentialRef.current?.(resp.credential);
+          }
+        },
+      });
+      renderGisButton();
       setGisRendered(true);
+      if (typeof ResizeObserver !== 'undefined' && container.parentElement) {
+        resizeObserver = new ResizeObserver(() => {
+          if (!cancelled) renderGisButton();
+        });
+        resizeObserver.observe(container.parentElement);
+      }
       return true;
     };
-    if (initGis()) return;
+    if (initGis()) {
+      return () => {
+        cancelled = true;
+        resizeObserver?.disconnect();
+      };
+    }
     const timer = window.setInterval(() => {
       attempts += 1;
-      if (initGis() || attempts > 20) {
+      if (initGis() || attempts > 25) {
         window.clearInterval(timer);
       }
     }, 300);
-    return () => window.clearInterval(timer);
-  }, [googleWebClientId, mode, onGoogleCredential]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      resizeObserver?.disconnect();
+      setGisRendered(false);
+    };
+  }, [googleWebClientId, mode]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -128,6 +176,8 @@ export function AuthScreen({
             src="/assets/img_login_hero_adventure.jpg"
             alt="Word Explorer Adventure Realm"
             className="auth-hero-img"
+            width={1376}
+            height={768}
             decoding="async"
             {...({ fetchpriority: 'high' } as Record<string, string>)}
           />
@@ -369,10 +419,15 @@ export function AuthScreen({
                     <span>ATAU</span>
                   </div>
 
-                  {googleWebClientId && (
+                  {(mode === 'login' || mode === 'register') && googleWebClientId && (
                     <div
                       ref={gisContainerRef}
-                      style={{ display: gisRendered ? 'flex' : 'none', justifyContent: 'center', marginBottom: '4px' }}
+                      style={{
+                        display: gisRendered ? 'flex' : 'none',
+                        justifyContent: 'center',
+                        width: '100%',
+                        marginBottom: '4px',
+                      }}
                     />
                   )}
 

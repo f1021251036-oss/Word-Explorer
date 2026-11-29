@@ -4,6 +4,7 @@ import {
   SearchIcon,
   VolumeUpIcon,
 } from '../components/ExpeditionIcons';
+import { MidnightCountdown } from '../components/MidnightCountdown';
 import { getDailyWordsOfTheDay } from '../data/questionGenerator';
 import type { VocabularyItem } from '../data/vocabCatalog';
 import { getTodayIsoDate } from '../utils/sound';
@@ -13,7 +14,7 @@ interface VocabularyScreenProps {
   filteredVocabulary: VocabularyItem[];
   searchQuery: string;
   activeCategory: string;
-  timeUntilMidnightReset: string;
+  timeUntilMidnightReset?: string;
   onSearchChange: (q: string) => void;
   onCategoryChange: (category: string) => void;
   onToggleLearned: (vocabId: string) => void;
@@ -36,7 +37,7 @@ export function VocabularyScreen({
   filteredVocabulary,
   searchQuery,
   activeCategory,
-  timeUntilMidnightReset,
+  timeUntilMidnightReset: _timeUntilMidnightReset,
   onSearchChange,
   onCategoryChange,
   onToggleLearned,
@@ -71,7 +72,7 @@ export function VocabularyScreen({
                 <h2>KATA HARI INI</h2>
               </div>
               <span className="daily-words-timer">
-                Kata baru: {timeUntilMidnightReset}
+                Kata baru: <MidnightCountdown />
               </span>
             </div>
             <div className="daily-words-grid">

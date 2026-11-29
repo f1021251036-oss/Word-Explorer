@@ -15,6 +15,7 @@ import {
   ChevronDownIcon,
   CompassIcon,
   ExitIcon,
+  FlameIcon,
   LockIcon,
   MapIcon,
   ScrollIcon,
@@ -45,17 +46,17 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string }> = [
 function renderNavIcon(tab: NavTab) {
   switch (tab) {
     case 'map':
-      return <MapIcon size={20} />;
+      return <MapIcon size={24} className="nav-icon-svg" />;
     case 'camp':
-      return <CampIcon size={20} />;
+      return <CampIcon size={24} className="nav-icon-svg" />;
     case 'lexicon':
-      return <BookIcon size={20} />;
+      return <BookIcon size={24} className="nav-icon-svg" />;
     case 'lore':
-      return <ScrollIcon size={20} />;
+      return <ScrollIcon size={24} className="nav-icon-svg" />;
     case 'beasts':
-      return <BeastPawIcon size={20} />;
+      return <BeastPawIcon size={24} className="nav-icon-svg" />;
     case 'settings':
-      return <SettingsIcon size={20} />;
+      return <SettingsIcon size={24} className="nav-icon-svg" />;
   }
 }
 
@@ -169,23 +170,24 @@ export function AppShell({
     };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${currentTab === 'map' ? 'app-shell--map' : ''}`}>
       <a href="#main-content" className="skip-link">
         Lewati ke konten utama
       </a>
-      {/* Phone TopBar (< 600px) */}
+      {/* Phone & Short-Landscape TopBar */}
       <header className="app-topbar">
         <div className="tier-wrapper" ref={tierWrapperRef}>
           <button
             type="button"
             className="tier-chip-btn"
+            aria-label={`Jalur belajar: ${LEARNING_PATH_META[selectedPath].title}`}
             aria-expanded={tierOpen}
             aria-haspopup="menu"
             data-testid="path_selector_button"
             onClick={() => setTierOpen((prev) => !prev)}
           >
-            <CompassIcon size={16} />
-            <span>{selectedPath}</span>
+            <CompassIcon size={20} className="topbar-icon-svg" />
+            <span className="tier-chip-label">{selectedPath}</span>
             <ChevronDownIcon size={16} className={`tier-chevron ${tierOpen ? 'is-open' : ''}`} />
           </button>
           {renderTierMenu()}
@@ -193,28 +195,28 @@ export function AppShell({
 
         <div className="topbar-actions">
           <div className="streak-badge" aria-label={`Streak ${profile.currentStreak} hari`}>
-            <span aria-hidden="true">🔥</span>
+            <FlameIcon size={18} className="streak-flame-svg" />
             <span>{profile.currentStreak}d</span>
           </div>
 
           <button
             type="button"
-            className="icon-btn icon-btn--accent"
+            className={`icon-btn ${isSoundEnabled ? 'icon-btn--accent' : ''}`}
             aria-label={isSoundEnabled ? 'Matikan suara efek' : 'Nyalakan suara efek'}
             data-testid="sound_toggle_button"
             onClick={onToggleSound}
           >
-            <SoundIcon size={20} enabled={isSoundEnabled} />
+            <SoundIcon size={20} enabled={isSoundEnabled} className="topbar-icon-svg" />
           </button>
 
           <a
             href={getTabHref('settings')}
-            className="icon-btn"
+            className={`icon-btn ${currentTab === 'settings' ? 'icon-btn--active' : ''}`}
             aria-label="Pengaturan"
             data-testid="topbar_settings_button"
             onClick={handleAnchorClick('settings')}
           >
-            <SettingsIcon size={20} />
+            <SettingsIcon size={20} className="topbar-icon-svg" />
           </a>
 
           <button
@@ -224,14 +226,14 @@ export function AppShell({
             data-testid="logout_icon_button"
             onClick={onLogout}
           >
-            <ExitIcon size={20} />
+            <ExitIcon size={20} className="topbar-icon-svg" />
           </button>
         </div>
       </header>
 
       {/* Tablet Compact Rail (600px+) & Desktop Left Sidebar (1024px+) */}
       <aside className="app-sidebar" aria-label="Navigasi utama">
-        <div style={{ width: '100%' }}>
+        <div className="sidebar-top-group">
           <div className="sidebar-brand">
             <div className="sidebar-logo-mark" aria-hidden="true">
               <CompassIcon size={22} />
@@ -245,15 +247,16 @@ export function AppShell({
           <div className="sidebar-tier-block tier-wrapper" ref={sidebarTierRef}>
             <button
               type="button"
-              className="tier-chip-btn"
-              style={{ width: '100%', justifyContent: 'space-between' }}
+              className="tier-chip-btn sidebar-tier-btn"
+              aria-label={`Jalur belajar: ${LEARNING_PATH_META[selectedPath].title}`}
               aria-expanded={tierOpen}
               aria-haspopup="menu"
               onClick={() => setTierOpen((prev) => !prev)}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                <CompassIcon size={16} />
-                <span>Jalur: {selectedPath}</span>
+              <span className="sidebar-tier-btn__lead">
+                <CompassIcon size={18} />
+                <span className="sidebar-tier-prefix">Jalur: </span>
+                <span className="tier-chip-label">{selectedPath}</span>
               </span>
               <ChevronDownIcon size={16} className={`tier-chevron ${tierOpen ? 'is-open' : ''}`} />
             </button>
@@ -291,8 +294,12 @@ export function AppShell({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-streak-card">
-            <span className="sidebar-streak-text">🔥 Streak {profile.currentStreak} hari</span>
+          <div className="sidebar-streak-card" aria-label={`Streak ${profile.currentStreak} hari, ${profile.xp} XP`}>
+            <span className="sidebar-streak-compact">
+              <FlameIcon size={16} className="streak-flame-svg" />
+              <span>{profile.currentStreak}d</span>
+            </span>
+            <span className="sidebar-streak-text">Streak {profile.currentStreak} hari</span>
             <span className="sidebar-streak-text" style={{ color: 'var(--color-reward)' }}>
               {profile.xp} XP
             </span>
@@ -300,11 +307,11 @@ export function AppShell({
           <div className="sidebar-utility-row">
             <button
               type="button"
-              className="icon-btn icon-btn--accent"
+              className={`icon-btn ${isSoundEnabled ? 'icon-btn--accent' : ''}`}
               aria-label={isSoundEnabled ? 'Matikan suara efek' : 'Nyalakan suara efek'}
               onClick={onToggleSound}
             >
-              <SoundIcon size={20} enabled={isSoundEnabled} />
+              <SoundIcon size={20} enabled={isSoundEnabled} className="topbar-icon-svg" />
             </button>
             <button
               type="button"
@@ -312,7 +319,7 @@ export function AppShell({
               aria-label="Keluar dari akun"
               onClick={onLogout}
             >
-              <ExitIcon size={20} />
+              <ExitIcon size={20} className="topbar-icon-svg" />
             </button>
           </div>
         </div>
@@ -327,7 +334,7 @@ export function AppShell({
         {children}
       </main>
 
-      {/* Phone Bottom Navigation (< 600px) */}
+      {/* Phone & Short-Landscape Bottom Navigation */}
       <nav className="app-bottombar" aria-label="Navigasi bawah">
         {NAV_ITEMS.map((item) => {
           const isActive = currentTab === item.id;
@@ -335,12 +342,15 @@ export function AppShell({
             <a
               key={item.id}
               href={getTabHref(item.id)}
+              data-tab={item.id}
               className={`bottombar-link ${isActive ? 'is-active' : ''}`}
               aria-current={isActive ? 'page' : undefined}
               data-testid={`bottom_nav_${item.id}`}
               onClick={handleAnchorClick(item.id)}
             >
-              {renderNavIcon(item.id)}
+              <span className="bottombar-icon-pill" aria-hidden="true">
+                {renderNavIcon(item.id)}
+              </span>
               <span className="bottombar-label">{item.label}</span>
             </a>
           );

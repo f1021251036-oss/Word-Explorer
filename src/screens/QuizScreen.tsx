@@ -24,8 +24,15 @@ import {
   WordHuntRenderer,
   WordUnscrambleRenderer,
 } from '../components/InteractiveQuizRenderers';
+import { PreLevelSkillSheet } from '../components/PreLevelSkillSheet';
+import { QuizSkillBar } from '../components/QuizSkillBar';
 import { ParchmentDossierCard, TactileSignpostButton } from '../components/SignatureWidgets';
-import type { QuestionType, QuizUiState } from '../data/models';
+import type { CompanionAnimal, QuestionType, QuizUiState } from '../data/models';
+import type {
+  ActiveQuestionSkillEffect,
+  SkillAvailability,
+} from '../skills/skillController';
+import type { BeastSkillConfig } from '../skills/skillsConfig';
 
 interface QuizScreenProps {
   state: QuizUiState;
@@ -75,6 +82,17 @@ interface QuizScreenProps {
   onRetryRemedialTask: () => void;
   onNextRemedialTask: () => void;
   onSpeak: (word: string) => void;
+  // Companion Skills
+  activeCompanion: CompanionAnimal;
+  companionSkills: BeastSkillConfig[];
+  skillAvailabilities: Record<string, SkillAvailability>;
+  activeSkillEffect: ActiveQuestionSkillEffect | null;
+  skillStatusMessage: string | null;
+  secondChanceMessage: string | null;
+  preLevelSkill: BeastSkillConfig | null;
+  reducedMotion: boolean;
+  onActivateSkill: (skillId: string) => void;
+  onDismissPreLevelSkill: () => void;
 }
 
 const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
@@ -119,11 +137,23 @@ function renderTypeBadgeIcon(type: QuestionType) {
 export function QuizScreen(props: QuizScreenProps) {
   const { state } = props;
 
+  if (!state.isQuizFinished && props.preLevelSkill && state.questions.length > 0) {
+    return (
+      <PreLevelSkillSheet
+        skill={props.preLevelSkill}
+        questions={state.questions}
+        onSpeak={props.onSpeak}
+        onFinish={props.onDismissPreLevelSkill}
+      />
+    );
+  }
+
   if (!state.isQuizFinished) {
     const currentQ = state.questions[state.currentQuestionIndex];
     if (!currentQ) return null;
     const totalQuestions = state.questions.length;
     const pct = Math.round(((state.currentQuestionIndex + 1) / Math.max(1, totalQuestions)) * 100);
+    const lockedFirstSlot = Boolean(props.activeSkillEffect?.lockScrambledFirstChar);
 
     const canCheck = (() => {
       switch (currentQ.type) {
@@ -254,6 +284,36 @@ export function QuizScreen(props: QuizScreenProps) {
             {currentQ.subText && <p className="quiz-prompt-sub">{currentQ.subText}</p>}
           </ParchmentDossierCard>
 
+          {/* Active Beast Skill Bar */}
+          <QuizSkillBar
+            activeBeast={props.activeCompanion}
+            skills={props.companionSkills}
+            availabilities={props.skillAvailabilities}
+            activeEffect={props.activeSkillEffect}
+            reducedMotion={props.reducedMotion}
+            onActivateSkill={props.onActivateSkill}
+            statusMessage={props.skillStatusMessage}
+          />
+
+          {/* CLUE_BOOST Existing Hint Box */}
+          {props.activeSkillEffect?.mechanic === 'CLUE_BOOST' &&
+            props.activeSkillEffect.clueBoostLines && (
+              <div className="clue-box" role="region" aria-label="Petunjuk Omni Lexicon">
+                {props.activeSkillEffect.clueBoostLines.map((line, i) => (
+                  <p key={i} style={i > 0 ? { marginTop: '6px' } : undefined}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+
+          {/* SECOND_CHANCE Retry Prompt (does not touch scoring or feedback flow) */}
+          {props.secondChanceMessage && !state.isAnswerChecked && (
+            <div className="quiz-second-chance-banner" role="status" aria-live="polite" data-testid="second_chance_banner">
+              <strong>Kesempatan Kedua!</strong> {props.secondChanceMessage}
+            </div>
+          )}
+
           {/* Interactive Exercise Renderer */}
           <div className="quiz-renderer-stage">
             {(() => {
@@ -265,6 +325,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       matchingSelectedEnglish={props.matchingSelectedEnglish}
                       matchingAnswers={props.matchingAnswers}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onSelectEnglish={props.onSelectMatchingEnglish}
                       onPairIndonesian={props.onPairMatchingIndonesian}
                       onAssignDirect={props.onAssignMatchingDirect}
@@ -279,6 +340,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       typedAnswer={props.typedAnswer}
                       clueStep={props.clueStep}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onTypedChange={props.onTypedAnswerChange}
                       onAdvanceClue={props.onAdvanceClue}
                       onSpeak={props.onSpeak}
@@ -298,6 +360,8 @@ export function QuizScreen(props: QuizScreenProps) {
                       slots={props.scrambledSlots}
                       availableLetters={props.availableLetters}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
+                      lockedFirstSlot={lockedFirstSlot}
                       onPickLetter={props.onPickScrambledLetter}
                       onRemoveSlot={props.onRemoveScrambledLetter}
                       onReset={props.onResetScrambledLetters}
@@ -309,6 +373,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       slots={props.sentenceBuilderSlots}
                       availableChips={props.availableSentenceChips}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onPickChip={props.onPickSentenceChip}
                       onRemoveSlot={props.onRemoveSentenceChip}
                       onReset={props.onResetSentenceBuilder}
@@ -321,6 +386,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       typedAnswer={props.typedAnswer}
                       clueStep={props.clueStep}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onTypedChange={props.onTypedAnswerChange}
                       onAdvanceClue={props.onAdvanceClue}
                       onSpeak={props.onSpeak}
@@ -340,6 +406,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
+                      skillEffect={props.activeSkillEffect}
                       onSelectOption={props.onOptionSelected}
                     />
                   );
@@ -350,6 +417,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       assignments={props.categoryBucketAssignments}
                       selectedWord={props.selectedCategoryWord}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onSelectWord={props.onSelectCategoryWord}
                       onAssignWord={props.onAssignCategoryWord}
                       onUnassignWord={props.onUnassignCategoryWord}
@@ -362,6 +430,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       flippedIndices={props.memoryFlippedIndices}
                       matchedCards={props.memoryMatchedCards}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onFlipCard={props.onFlipMemoryCard}
                     />
                   );
@@ -372,6 +441,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       selectedTrueFalse={props.selectedTrueFalse}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
+                      skillEffect={props.activeSkillEffect}
                       onSelectTrueFalse={props.onSelectTrueFalse}
                     />
                   );
@@ -381,6 +451,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       question={currentQ}
                       selectedCoords={props.selectedGridCoords}
                       isAnswerChecked={state.isAnswerChecked}
+                      skillEffect={props.activeSkillEffect}
                       onToggleCoord={props.onToggleGridCoord}
                       onClearCoords={props.onClearGridCoords}
                     />
@@ -392,6 +463,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
+                      skillEffect={props.activeSkillEffect}
                       onOptionSelected={props.onOptionSelected}
                     />
                   );
@@ -402,6 +474,7 @@ export function QuizScreen(props: QuizScreenProps) {
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
+                      skillEffect={props.activeSkillEffect}
                       onOptionSelected={props.onOptionSelected}
                     />
                   );

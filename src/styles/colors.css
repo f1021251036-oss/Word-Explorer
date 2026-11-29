@@ -172,6 +172,241 @@
   --shadow-hard-lg: 0 6px 0 var(--color-shadow-hard);
 }
 
+/* ---------- 2B. SEASONAL PALETTE THEMES ---------- */
+
+:root[data-season='spring'],
+[data-season='spring'] {
+  --ink:          #081B14;
+  --base-900:     #0B2620;
+  --base-700:     #143B31;
+  --base-500:     #1D5244;
+  --base-500-hover: #246655;
+  --mist:         #8DB6A7;
+  --mist-light:   #D2EAE0;
+  --mist-dark:    #486E60;
+  --cream:        #FFF7E4;
+  --parchment:    #F5E9C9;
+  --sand:         #E5D194;
+  --honey:        #E0A948;
+  --honey-hover:  #C9963D;
+  --honey-pressed: #AF7F2E;
+  --plum:         #965B7A;
+  --plum-light:   #F2D8E6;
+
+  --color-bg:                     var(--base-900);
+  --color-surface:                var(--base-700);
+  --color-surface-raised:         var(--base-500);
+  --color-surface-raised-hover:   var(--base-500-hover);
+  --color-paper:                  var(--cream);
+  --color-paper-alt:              var(--parchment);
+  --color-text-on-dark:           var(--cream);
+  --color-text-on-paper:          var(--ink);
+  --color-outline:                var(--ink);
+  --color-border-on-dark:         var(--mist);
+  --color-border-strong-on-dark:  var(--sand);
+  --color-focus-on-dark:          var(--honey);
+  --color-focus-on-paper:         var(--ink);
+  --color-shadow-hard:            var(--ink);
+  --color-primary:                var(--honey);
+  --color-primary-hover:          var(--honey-hover);
+  --color-primary-pressed:        var(--honey-pressed);
+  --color-on-primary:             var(--ink);
+  --color-secondary-border:       var(--sand);
+  --color-on-secondary:           var(--cream);
+  --color-selected:               var(--sand);
+  --color-on-selected:            var(--ink);
+  --color-locked:                 var(--mist);
+  --color-locked-on-paper:        var(--mist-dark);
+  --color-locked-soft:            var(--mist-light);
+  --color-on-locked-soft:         var(--ink);
+  --color-current:                var(--honey);
+  --color-on-current:             var(--ink);
+  --accent-map:                   var(--sand);
+  --accent-camp:                  var(--honey);
+  --accent-lore:                  var(--plum);
+  --accent-lore-on-dark:          var(--plum-light);
+  --color-reward:                 var(--sand);
+  --color-reward-strong:          var(--honey);
+  --color-on-reward:              var(--ink);
+}
+
+:root[data-season='summer'],
+[data-season='summer'] {
+  /* Deep Ocean Blue sunlit archipelago palette */
+  --color-bg:                     var(--base-900);
+  --color-surface:                var(--base-700);
+  --color-surface-raised:         var(--base-500);
+}
+
+:root[data-season='autumn'],
+[data-season='autumn'] {
+  --ink:          #1B110B;
+  --base-900:     #211713;
+  --base-700:     #34241D;
+  --base-500:     #493227;
+  --base-500-hover: #5C4032;
+  --mist:         #C2A490;
+  --mist-light:   #EADACF;
+  --mist-dark:    #7D5E4C;
+  --cream:        #FFF1CC;
+  --parchment:    #F5DFAC;
+  --sand:         #E5C27A;
+  --honey:        #DE9638;
+  --honey-hover:  #C5822D;
+  --honey-pressed: #A86D23;
+  --terracotta:   #C45B32;
+
+  --color-bg:                     var(--base-900);
+  --color-surface:                var(--base-700);
+  --color-surface-raised:         var(--base-500);
+  --color-surface-raised-hover:   var(--base-500-hover);
+  --color-paper:                  var(--cream);
+  --color-paper-alt:              var(--parchment);
+  --color-text-on-dark:           var(--cream);
+  --color-text-on-paper:          var(--ink);
+  --color-outline:                var(--ink);
+  --color-border-on-dark:         var(--mist);
+  --color-border-strong-on-dark:  var(--sand);
+  --color-focus-on-dark:          var(--honey);
+  --color-focus-on-paper:         var(--ink);
+  --color-shadow-hard:            var(--ink);
+  --color-primary:                var(--honey);
+  --color-primary-hover:          var(--honey-hover);
+  --color-primary-pressed:        var(--honey-pressed);
+  --color-on-primary:             var(--ink);
+  --color-secondary-border:       var(--sand);
+  --color-on-secondary:           var(--cream);
+  --color-selected:               var(--sand);
+  --color-on-selected:            var(--ink);
+  --color-locked:                 var(--mist);
+  --color-locked-on-paper:        var(--mist-dark);
+  --color-locked-soft:            var(--mist-light);
+  --color-on-locked-soft:         var(--ink);
+  --color-current:                var(--honey);
+  --color-on-current:             var(--ink);
+  --accent-map:                   var(--sand);
+  --accent-camp:                  var(--honey);
+  --accent-beasts:                var(--terracotta);
+  --color-reward:                 var(--sand);
+  --color-reward-strong:          var(--honey);
+  --color-on-reward:              var(--ink);
+}
+
+:root[data-season='winter'],
+[data-season='winter'] {
+  --ink:          #071422;
+  --base-900:     #0C1B2E;
+  --base-700:     #162C46;
+  --base-500:     #224163;
+  --base-500-hover: #2C527B;
+  --mist:         #9BB7D1;
+  --mist-light:   #DCE8F4;
+  --mist-dark:    #516E8A;
+  --cream:        #F2F7FF;
+  --parchment:    #E1ECF8;
+  --sand:         #D5DFEC;
+  --honey:        #E2B44F;
+  --honey-hover:  #CA9F42;
+  --honey-pressed: #B08834;
+  --lagoon:       #2B7F8E;
+  --lagoon-dark:  #1B5864;
+  --lagoon-light: #D1EDF2;
+
+  --color-bg:                     var(--base-900);
+  --color-surface:                var(--base-700);
+  --color-surface-raised:         var(--base-500);
+  --color-surface-raised-hover:   var(--base-500-hover);
+  --color-paper:                  var(--cream);
+  --color-paper-alt:              var(--parchment);
+  --color-text-on-dark:           var(--cream);
+  --color-text-on-paper:          var(--ink);
+  --color-outline:                var(--ink);
+  --color-border-on-dark:         var(--mist);
+  --color-border-strong-on-dark:  var(--sand);
+  --color-focus-on-dark:          var(--honey);
+  --color-focus-on-paper:         var(--ink);
+  --color-shadow-hard:            var(--ink);
+  --color-primary:                var(--honey);
+  --color-primary-hover:          var(--honey-hover);
+  --color-primary-pressed:        var(--honey-pressed);
+  --color-on-primary:             var(--ink);
+  --color-secondary-border:       var(--sand);
+  --color-on-secondary:           var(--cream);
+  --color-selected:               var(--sand);
+  --color-on-selected:            var(--ink);
+  --color-info:                   var(--lagoon);
+  --color-info-soft:              var(--lagoon-light);
+  --color-info-text:              var(--lagoon-dark);
+  --color-info-on-dark:           var(--lagoon-light);
+  --color-locked:                 var(--mist);
+  --color-locked-on-paper:        var(--mist-dark);
+  --color-locked-soft:            var(--mist-light);
+  --color-on-locked-soft:         var(--ink);
+  --color-current:                var(--honey);
+  --color-on-current:             var(--ink);
+  --accent-map:                   var(--sand);
+  --accent-camp:                  var(--honey);
+  --accent-lexicon:               var(--lagoon);
+  --color-reward:                 var(--sand);
+  --color-reward-strong:          var(--honey);
+  --color-on-reward:              var(--ink);
+}
+
+:root[data-season='holiday'],
+[data-season='holiday'] {
+  --ink:          #081B12;
+  --base-900:     #0B2219;
+  --base-700:     #14382A;
+  --base-500:     #1E503C;
+  --base-500-hover: #27644C;
+  --mist:         #96BAAB;
+  --mist-light:   #D5EAE1;
+  --mist-dark:    #4D7363;
+  --cream:        #FFF4D2;
+  --parchment:    #F6E4B0;
+  --sand:         #EAD18A;
+  --honey:        #E6B34A;
+  --honey-hover:  #CE9E3E;
+  --honey-pressed: #B48731;
+  --terracotta:   #B03A3A;
+  --terracotta-light: #F4C8C8;
+
+  --color-bg:                     var(--base-900);
+  --color-surface:                var(--base-700);
+  --color-surface-raised:         var(--base-500);
+  --color-surface-raised-hover:   var(--base-500-hover);
+  --color-paper:                  var(--cream);
+  --color-paper-alt:              var(--parchment);
+  --color-text-on-dark:           var(--cream);
+  --color-text-on-paper:          var(--ink);
+  --color-outline:                var(--ink);
+  --color-border-on-dark:         var(--mist);
+  --color-border-strong-on-dark:  var(--sand);
+  --color-focus-on-dark:          var(--honey);
+  --color-focus-on-paper:         var(--ink);
+  --color-shadow-hard:            var(--ink);
+  --color-primary:                var(--honey);
+  --color-primary-hover:          var(--honey-hover);
+  --color-primary-pressed:        var(--honey-pressed);
+  --color-on-primary:             var(--ink);
+  --color-secondary-border:       var(--sand);
+  --color-on-secondary:           var(--cream);
+  --color-selected:               var(--sand);
+  --color-on-selected:            var(--ink);
+  --color-locked:                 var(--mist);
+  --color-locked-on-paper:        var(--mist-dark);
+  --color-locked-soft:            var(--mist-light);
+  --color-on-locked-soft:         var(--ink);
+  --color-current:                var(--honey);
+  --color-on-current:             var(--ink);
+  --accent-map:                   var(--sand);
+  --accent-camp:                  var(--honey);
+  --accent-beasts:                var(--terracotta);
+  --color-reward:                 var(--sand);
+  --color-reward-strong:          var(--honey);
+  --color-on-reward:              var(--ink);
+}
+
 /* ---------- 3. FALLBACKS ---------- */
 
 /* Windows high contrast / forced colors: keep borders visible */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildInitialLevels,
   canAccessPath,
@@ -35,7 +35,26 @@ import {
   type Question,
   type VocabularyItem,
 } from '../data/vocabCatalog';
-import { formatTimeUntilMidnight, getTodayIsoDate, sha256Hex, soundManager, speakWord } from '../utils/sound';
+import {
+  formatTimeUntilMidnight,
+  getTodayIsoDate,
+  hasEnglishVoice,
+  sha256Hex,
+  soundManager,
+  speakSentenceWithBlankBeep,
+  speakWord,
+} from '../utils/sound';
+import {
+  computeSkillEffect,
+  evaluateQuestionAnswer,
+  getSkillAvailability,
+  getSkillById,
+  getSkillsForBeast,
+  type ActiveQuestionSkillEffect,
+  type QuestionAttemptContext,
+  type SkillAvailability,
+} from '../skills/skillController';
+import type { BeastSkillConfig } from '../skills/skillsConfig';
 import {
   buildUrlForRoute,
   getDocumentTitleForRoute,
@@ -44,14 +63,24 @@ import {
   parseUrlToRoute,
   type AppRoute,
 } from '../utils/router';
+import {
+  isValidSeasonPreference,
+  resolveActiveSeason,
+  SEASON_THEME_CONFIGS,
+  switchSeasonTheme,
+  type SeasonPreference,
+} from '../utils/seasonTheme';
 
 const STORAGE_KEY = 'we_explorer_state_v1';
 const QUIZ_SESSION_KEY_PREFIX = 'we_active_quiz_session_v1_';
+const SKILL_USED_LOG_PREFIX = 'we_beast_skills_used_v1_';
 const GUIDE_KEY_PREFIX = 'we_first_time_guide_done_';
 const CHIP_KEY_PREFIX = 'we_next_step_chip_dismissed_';
 const SOUND_KEY = 'we_sound_enabled_v1';
 const HIGH_CONTRAST_KEY = 'we_high_contrast_v1';
 const REDUCED_MOTION_KEY = 'we_reduced_motion_v1';
+const SEASON_PREFERENCE_KEY = 'we_season_preference_v1';
+const LORE_READ_KEY_PREFIX = 'we_lore_read_completed_v1_';
 
 function getApiUrl(path: string): string {
   const base = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
@@ -74,6 +103,14 @@ interface PersistedQuizSession {
   memoryMatchedCards: string[];
   selectedTrueFalse: boolean | null;
   selectedGridCoords: Array<[number, number]>;
+  skillUsage?: Record<string, number>;
+  skillCooldowns?: Record<string, number>;
+  activeQuestionSkillEffect?: ActiveQuestionSkillEffect | null;
+  questionSkillUsedId?: string | null;
+  secondChanceArmed?: boolean;
+  secondChanceAttemptedOnCurrent?: boolean;
+  secondChanceMessage?: string | null;
+  preLevelSheetDismissed?: boolean;
 }
 
 interface PersistedUserData {
@@ -269,10 +306,15 @@ export function useExplorerStore() {
   });
 
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const lastSavedRootJsonRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const ok = safeWriteJson(STORAGE_KEY, root);
-    if (!ok) {
+    const serialized = JSON.stringify(root);
+    if (serialized === lastSavedRootJsonRef.current) return;
+    lastSavedRootJsonRef.current = serialized;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, serialized);
+    } catch {
       setStorageWarning(
         'Penyimpanan browser penuh atau diblokir mode privat. Unduh cadangan JSON di Pengaturan agar progres tetap aman.'
       );
@@ -340,6 +382,7 @@ export function useExplorerStore() {
     reachable: boolean;
     smtpConfigured: boolean;
     googleOAuthConfigured: boolean;
+    googleWebClientId?: string;
   }>({
     reachable: false,
     smtpConfigured: false,
@@ -350,15 +393,28 @@ export function useExplorerStore() {
     const controller = new AbortController();
     fetch(getApiUrl('/api/health'), { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { ok?: boolean; smtpConfigured?: boolean; googleOAuthConfigured?: boolean } | null) => {
-        if (data?.ok) {
-          setServerHealth({
-            reachable: true,
-            smtpConfigured: Boolean(data.smtpConfigured),
-            googleOAuthConfigured: Boolean(data.googleOAuthConfigured),
-          });
+      .then(
+        (
+          data: {
+            ok?: boolean;
+            smtpConfigured?: boolean;
+            googleOAuthConfigured?: boolean;
+            googleWebClientId?: string;
+          } | null
+        ) => {
+          if (data?.ok) {
+            setServerHealth({
+              reachable: true,
+              smtpConfigured: Boolean(data.smtpConfigured),
+              googleOAuthConfigured: Boolean(data.googleOAuthConfigured),
+              googleWebClientId:
+                typeof data.googleWebClientId === 'string'
+                  ? data.googleWebClientId.trim()
+                  : undefined,
+            });
+          }
         }
-      })
+      )
       .catch(() => {
         // Running static frontend without companion /server; local fallback remains active
       });
@@ -367,8 +423,10 @@ export function useExplorerStore() {
 
   const googleWebClientId = useMemo(() => {
     const raw = (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID ?? '').trim();
-    return raw.length > 10 && !raw.includes('YOUR_') ? raw : '';
-  }, []);
+    if (raw.length > 10 && !raw.includes('YOUR_')) return raw;
+    const fromServer = (serverHealth.googleWebClientId ?? '').trim();
+    return fromServer.length > 10 && !fromServer.includes('YOUR_') ? fromServer : '';
+  }, [serverHealth.googleWebClientId]);
 
   const backendStatus: BackendConfigStatus = useMemo(() => {
     const configured = Boolean(googleWebClientId) || serverHealth.googleOAuthConfigured;
@@ -393,15 +451,30 @@ export function useExplorerStore() {
     return () => window.clearInterval(id);
   }, [resendCooldownSeconds]);
 
-  // Midnight countdown timer
-  const [timeUntilMidnightReset, setTimeUntilMidnightReset] = useState<string>(() =>
-    formatTimeUntilMidnight()
+  // Calendar date watcher (checks once per minute and on focus/visibility without per-second global re-renders)
+  const [currentIsoDate, setCurrentIsoDate] = useState<string>(() => getTodayIsoDate());
+  const timeUntilMidnightReset = useMemo(
+    () => formatTimeUntilMidnight(),
+    [currentIsoDate]
   );
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setTimeUntilMidnightReset(formatTimeUntilMidnight());
-    }, 1000);
-    return () => window.clearInterval(id);
+    const syncDateIfRolledOver = () => {
+      const today = getTodayIsoDate();
+      setCurrentIsoDate((prev) => (prev === today ? prev : today));
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncDateIfRolledOver();
+      }
+    };
+    const id = window.setInterval(syncDateIfRolledOver, 60000);
+    window.addEventListener('focus', syncDateIfRolledOver);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', syncDateIfRolledOver);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, []);
 
   // Onboarding / Questionnaire / Diagnostic state
@@ -423,6 +496,24 @@ export function useExplorerStore() {
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     safeGetBool(REDUCED_MOTION_KEY, false)
   );
+  const [seasonPreference, setSeasonPreference] = useState<SeasonPreference>(() => {
+    try {
+      const saved = window.localStorage.getItem(SEASON_PREFERENCE_KEY);
+      return isValidSeasonPreference(saved) ? saved : 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+
+  const activeSeason = useMemo(
+    () => resolveActiveSeason(seasonPreference, new Date(`${currentIsoDate}T12:00:00`)),
+    [seasonPreference, currentIsoDate]
+  );
+  const seasonTheme = SEASON_THEME_CONFIGS[activeSeason];
+
+  useEffect(() => {
+    switchSeasonTheme(seasonPreference, new Date(`${currentIsoDate}T12:00:00`));
+  }, [seasonPreference, currentIsoDate]);
 
   useEffect(() => {
     soundManager.setEnabled(isSoundEnabled);
@@ -487,11 +578,37 @@ export function useExplorerStore() {
   const [memoryMatchedCards, setMemoryMatchedCards] = useState<string[]>([]);
   const [selectedTrueFalse, setSelectedTrueFalse] = useState<boolean | null>(null);
   const [selectedGridCoords, setSelectedGridCoords] = useState<Array<[number, number]>>([]);
+  const [skillUsage, setSkillUsage] = useState<Record<string, number>>({});
+  const [skillCooldowns, setSkillCooldowns] = useState<Record<string, number>>({});
+  const [activeQuestionSkillEffect, setActiveQuestionSkillEffect] =
+    useState<ActiveQuestionSkillEffect | null>(null);
+  const [questionSkillUsedId, setQuestionSkillUsedId] = useState<string | null>(null);
+  const [secondChanceArmed, setSecondChanceArmed] = useState(false);
+  const [secondChanceAttemptedOnCurrent, setSecondChanceAttemptedOnCurrent] = useState(false);
+  const [secondChanceMessage, setSecondChanceMessage] = useState<string | null>(null);
+  const [preLevelSheetDismissed, setPreLevelSheetDismissed] = useState(false);
+  const [skillStatusMessage, setSkillStatusMessage] = useState<string | null>(null);
+  const [cooldownTickNow, setCooldownTickNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const now = Date.now();
+    const maxCooldownEnd = Math.max(0, ...Object.values(skillCooldowns));
+    if (maxCooldownEnd <= now) return undefined;
+    const timer = window.setInterval(() => {
+      const currentNow = Date.now();
+      setCooldownTickNow(currentNow);
+      if (currentNow >= maxCooldownEnd) {
+        window.clearInterval(timer);
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [skillCooldowns]);
 
   // Lexicon & Lore local UI states
   const [vocabSearchQuery, setVocabSearchQuery] = useState('');
   const [vocabCategoryFilter, setVocabCategoryFilter] = useState('All');
   const [activeStory, setActiveStory] = useState<AdventureStory | null>(null);
+  const [loreReadIdsList, setLoreReadIdsList] = useState<string[]>([]);
 
   const selectedPath: LearningPath = profile?.currentPath ?? 'LOW';
   const levels: LevelInfo[] = useMemo(() => {
@@ -539,10 +656,31 @@ export function useExplorerStore() {
     }));
   }, [profile?.currentStreak]);
 
+  const activeCompanion: CompanionAnimal = useMemo(() => {
+    const activeId = profile?.activeCompanionId ?? 'fox';
+    return companionsList.find((c) => c.id === activeId) ?? companionsList[0];
+  }, [companionsList, profile?.activeCompanionId]);
+
+  const companionSkills: BeastSkillConfig[] = useMemo(
+    () => getSkillsForBeast(activeCompanion.id),
+    [activeCompanion.id]
+  );
+
   const storyCompletions = useMemo(
     () => new Set(activeUserData?.storyCompletions ?? []),
     [activeUserData?.storyCompletions]
   );
+
+  useEffect(() => {
+    if (!activeUserId) {
+      setLoreReadIdsList([]);
+      return;
+    }
+    const stored = safeReadJson<string[]>(`${LORE_READ_KEY_PREFIX}${activeUserId}`, []);
+    setLoreReadIdsList(Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : []);
+  }, [activeUserId]);
+
+  const loreReadStoryIds = useMemo(() => new Set(loreReadIdsList), [loreReadIdsList]);
 
   // --- Routing Helpers & Auth Transitions ---
   const navigateToTab = useCallback((tab: NavTab) => {
@@ -561,7 +699,13 @@ export function useExplorerStore() {
     navigateBrowserUrl(buildUrlForRoute({ kind: 'auth', mode: nextMode }), replace);
   }, []);
 
+  const levelsRef = useRef(levels);
+  levelsRef.current = levels;
+
   const openStory = useCallback((story: AdventureStory | null) => {
+    if (story && !isRegionUnlocked(levelsRef.current, story.stageNumber)) {
+      return;
+    }
     setActiveStory(story);
     navigateBrowserUrl(
       buildUrlForRoute({ kind: 'tab', tab: 'lore', storyId: story?.id }),
@@ -914,10 +1058,14 @@ export function useExplorerStore() {
     navigateBrowserUrl('/login', false);
   }, [authEmail, authPassword, root.accounts]);
 
+  const rootRef = useRef(root);
+  rootRef.current = root;
+
   const verifyGoogleCredential = useCallback(
     async (idToken: string) => {
       setIsAuthLoading(true);
       setAuthError(null);
+      setAuthSuccessMessage(null);
       try {
         const res = await fetch(getApiUrl('/api/auth/google'), {
           method: 'POST',
@@ -937,11 +1085,13 @@ export function useExplorerStore() {
         }
 
         const canonicalEmail = data.user.email.trim().toLowerCase();
-        const existingAccount = root.accounts[canonicalEmail];
+        const currentRoot = rootRef.current;
+        const existingAccount = currentRoot.accounts[canonicalEmail];
         const accountId = existingAccount?.id ?? `usr_g_${data.user.sub.slice(0, 12)}`;
         const todayIso = getTodayIsoDate();
         const randomSeedHash =
-          existingAccount?.passwordHash ?? (await sha256Hex(`${canonicalEmail}::google::${data.user.sub}`));
+          existingAccount?.passwordHash ??
+          (await sha256Hex(`${canonicalEmail}::google::${data.user.sub}`));
 
         const linkedAccount: RegisteredAccount = {
           id: accountId,
@@ -951,7 +1101,7 @@ export function useExplorerStore() {
           isEmailVerified: true,
         };
 
-        const existingUserData = root.userData[accountId];
+        const existingUserData = currentRoot.userData[accountId];
         const onboardingCompleted = existingUserData?.profile.onboardingCompleted ?? false;
         setRoot((prev) => ({
           ...prev,
@@ -962,6 +1112,9 @@ export function useExplorerStore() {
             [accountId]: existingUserData ?? createBlankUserData(linkedAccount, todayIso),
           },
         }));
+        setAuthPassword('');
+        setAuthVerificationCode('');
+        setActiveSentCode(null);
         setIsAuthLoading(false);
         enterAuthenticatedUser(accountId, onboardingCompleted);
       } catch {
@@ -969,7 +1122,7 @@ export function useExplorerStore() {
         setAuthError('Server verifikasi Google belum aktif atau tidak dapat dijangkau.');
       }
     },
-    [enterAuthenticatedUser, root.accounts, root.userData]
+    [enterAuthenticatedUser]
   );
 
   const signInWithGoogle = useCallback(() => {
@@ -1208,6 +1361,12 @@ export function useExplorerStore() {
       setMemoryMatchedCards([]);
       setSelectedTrueFalse(null);
       setSelectedGridCoords([]);
+      setActiveQuestionSkillEffect(null);
+      setQuestionSkillUsedId(null);
+      setSecondChanceArmed(false);
+      setSecondChanceAttemptedOnCurrent(false);
+      setSecondChanceMessage(null);
+      setSkillStatusMessage(null);
 
       if (q.type === 'WORD_UNSCRAMBLE' || q.type === 'SCRAMBLED_LETTERS') {
         const letters = q.scrambledLetters ?? shuffleWithRng(q.correctAnswer.toUpperCase().split(''));
@@ -1229,6 +1388,9 @@ export function useExplorerStore() {
       setDailyLimitError(null);
       setSelectedLevel(null);
       setNotFoundPath(null);
+      setSkillUsage({});
+      setSkillCooldowns({});
+      setPreLevelSheetDismissed(false);
 
       const questions = generateTenQuestionsForLevel(lvl.path, lvl.stageNumber, lvl.levelNumber);
       setQuizState({
@@ -1324,49 +1486,111 @@ export function useExplorerStore() {
     setClueStep((prev) => (prev === 0 ? 1 : prev === 1 ? 2 : 0));
   }, []);
 
-  const pickScrambledLetter = useCallback((id: number, char: string) => {
-    setAvailableLetters((prev) => prev.filter((item) => item.id !== id));
-    setScrambledSlots((prev) => [...prev, char]);
-    soundManager.playTileTap();
-  }, []);
+  const pickScrambledLetter = useCallback(
+    (id: number, char: string) => {
+      setAvailableLetters((prev) => prev.filter((item) => item.id !== id));
+      setScrambledSlots((prev) => [...prev, char]);
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.mechanic]
+  );
 
-  const removeScrambledLetter = useCallback((slotIndex: number) => {
-    setScrambledSlots((prev) => {
-      const removed = prev[slotIndex];
-      if (!removed) return prev;
-      setAvailableLetters((avail) => [...avail, { id: Date.now() + Math.floor(Math.random() * 10000), char: removed }]);
-      return prev.filter((_, i) => i !== slotIndex);
-    });
-    soundManager.playTileTap();
-  }, []);
+  const removeScrambledLetter = useCallback(
+    (slotIndex: number) => {
+      if (slotIndex === 0 && activeQuestionSkillEffect?.lockScrambledFirstChar) {
+        return;
+      }
+      setScrambledSlots((prev) => {
+        const removed = prev[slotIndex];
+        if (!removed) return prev;
+        setAvailableLetters((avail) => [
+          ...avail,
+          { id: Date.now() + Math.floor(Math.random() * 10000), char: removed },
+        ]);
+        return prev.filter((_, i) => i !== slotIndex);
+      });
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.lockScrambledFirstChar, activeQuestionSkillEffect?.mechanic]
+  );
 
   const resetScrambledLetters = useCallback(() => {
     const currentQ = quizState.questions[quizState.currentQuestionIndex];
     if (!currentQ) return;
     const letters = currentQ.scrambledLetters ?? currentQ.correctAnswer.toUpperCase().split('');
-    setScrambledSlots([]);
-    setAvailableLetters(letters.map((char, id) => ({ id, char })));
+    const lockedFirst = activeQuestionSkillEffect?.lockScrambledFirstChar;
+    if (lockedFirst) {
+      let skipped = false;
+      const remaining = letters.filter((ch) => {
+        if (!skipped && ch.toUpperCase() === lockedFirst.toUpperCase()) {
+          skipped = true;
+          return false;
+        }
+        return true;
+      });
+      setScrambledSlots([lockedFirst]);
+      setAvailableLetters(remaining.map((char, id) => ({ id, char })));
+    } else {
+      setScrambledSlots([]);
+      setAvailableLetters(letters.map((char, id) => ({ id, char })));
+    }
+    if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+      setActiveQuestionSkillEffect((prev) =>
+        prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
+      );
+    }
     soundManager.playClick();
-  }, [quizState.currentQuestionIndex, quizState.questions]);
+  }, [
+    activeQuestionSkillEffect?.lockScrambledFirstChar,
+    activeQuestionSkillEffect?.mechanic,
+    quizState.currentQuestionIndex,
+    quizState.questions,
+  ]);
 
-  const pickSentenceChip = useCallback((id: number, token: string) => {
-    setAvailableSentenceChips((prev) => prev.filter((item) => item.id !== id));
-    setSentenceBuilderSlots((prev) => [...prev, token]);
-    soundManager.playTileTap();
-  }, []);
+  const pickSentenceChip = useCallback(
+    (id: number, token: string) => {
+      setAvailableSentenceChips((prev) => prev.filter((item) => item.id !== id));
+      setSentenceBuilderSlots((prev) => [...prev, token]);
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialSentenceCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.mechanic]
+  );
 
-  const removeSentenceChip = useCallback((slotIndex: number) => {
-    setSentenceBuilderSlots((prev) => {
-      const removed = prev[slotIndex];
-      if (!removed) return prev;
-      setAvailableSentenceChips((avail) => [
-        ...avail,
-        { id: Date.now() + Math.floor(Math.random() * 10000), token: removed },
-      ]);
-      return prev.filter((_, i) => i !== slotIndex);
-    });
-    soundManager.playTileTap();
-  }, []);
+  const removeSentenceChip = useCallback(
+    (slotIndex: number) => {
+      setSentenceBuilderSlots((prev) => {
+        const removed = prev[slotIndex];
+        if (!removed) return prev;
+        setAvailableSentenceChips((avail) => [
+          ...avail,
+          { id: Date.now() + Math.floor(Math.random() * 10000), token: removed },
+        ]);
+        return prev.filter((_, i) => i !== slotIndex);
+      });
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialSentenceCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.mechanic]
+  );
 
   const resetSentenceBuilder = useCallback(() => {
     const currentQ = quizState.questions[quizState.currentQuestionIndex];
@@ -1374,8 +1598,13 @@ export function useExplorerStore() {
     const tokens = currentQ.sentenceTokens ?? currentQ.correctAnswer.split(' ');
     setSentenceBuilderSlots([]);
     setAvailableSentenceChips(tokens.map((token, id) => ({ id, token })));
+    if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+      setActiveQuestionSkillEffect((prev) =>
+        prev ? { ...prev, partialSentenceCorrectIndices: undefined } : prev
+      );
+    }
     soundManager.playClick();
-  }, [quizState.currentQuestionIndex, quizState.questions]);
+  }, [activeQuestionSkillEffect?.mechanic, quizState.currentQuestionIndex, quizState.questions]);
 
   const selectCategoryWord = useCallback((word: string) => {
     setSelectedCategoryWord((prev) => (prev === word ? null : word));
@@ -1716,6 +1945,270 @@ export function useExplorerStore() {
     updateDailyVocabWordStatus,
   ]);
 
+  const recordSkillUsageLog = useCallback(
+    (skillId: string) => {
+      if (!activeUserId) return;
+      const key = `${SKILL_USED_LOG_PREFIX}${activeUserId}`;
+      const existing = safeReadJson<Array<{ levelKey: string; skillId: string; timestamp: number }>>(
+        key,
+        []
+      );
+      const next = [
+        ...existing.slice(-79),
+        {
+          levelKey: `${quizState.path}:${quizState.stage}-${quizState.level}`,
+          skillId,
+          timestamp: Date.now(),
+        },
+      ];
+      safeWriteJson(key, next);
+    },
+    [activeUserId, quizState.level, quizState.path, quizState.stage]
+  );
+
+  const preLevelSkill: BeastSkillConfig | null = useMemo(() => {
+    if (
+      appScreen !== 'quiz' ||
+      quizState.isQuizFinished ||
+      preLevelSheetDismissed ||
+      quizState.currentQuestionIndex !== 0
+    ) {
+      return null;
+    }
+    const q0 = quizState.questions[0];
+    if (!q0 || q0.hintsEnabled === false) return null;
+    return (
+      companionSkills.find(
+        (s) => s.applicableScope === 'prelevel' && (skillUsage[s.id] ?? 0) < s.usesPerLevel
+      ) ?? null
+    );
+  }, [
+    appScreen,
+    companionSkills,
+    preLevelSheetDismissed,
+    quizState.currentQuestionIndex,
+    quizState.isQuizFinished,
+    quizState.questions,
+    skillUsage,
+  ]);
+
+  const dismissPreLevelSkill = useCallback(() => {
+    if (preLevelSkill) {
+      setSkillUsage((prev) => ({
+        ...prev,
+        [preLevelSkill.id]: (prev[preLevelSkill.id] ?? 0) + 1,
+      }));
+      recordSkillUsageLog(preLevelSkill.id);
+    }
+    setPreLevelSheetDismissed(true);
+    soundManager.playClick();
+  }, [preLevelSkill, recordSkillUsageLog]);
+
+  const skillAttemptContext: QuestionAttemptContext = useMemo(
+    () => ({
+      isAnswerChecked: quizState.isAnswerChecked,
+      questionSkillUsedId,
+      secondChanceArmed,
+      secondChanceAttemptedOnCurrent,
+      skillUsage,
+      skillCooldowns,
+      matchingSelectedEnglish,
+      matchingAnswers,
+      scrambledSlots,
+      sentenceBuilderSlots,
+    }),
+    [
+      matchingAnswers,
+      matchingSelectedEnglish,
+      questionSkillUsedId,
+      quizState.isAnswerChecked,
+      scrambledSlots,
+      secondChanceArmed,
+      secondChanceAttemptedOnCurrent,
+      sentenceBuilderSlots,
+      skillCooldowns,
+      skillUsage,
+    ]
+  );
+
+  const skillAvailabilities: Record<string, SkillAvailability> = useMemo(() => {
+    const currentQ = quizState.questions[quizState.currentQuestionIndex];
+    if (!currentQ) return {};
+    const voiceReady = hasEnglishVoice();
+    const out: Record<string, SkillAvailability> = {};
+    for (const skill of companionSkills) {
+      out[skill.id] = getSkillAvailability(
+        skill,
+        currentQ,
+        skillAttemptContext,
+        cooldownTickNow,
+        voiceReady
+      );
+    }
+    return out;
+  }, [
+    companionSkills,
+    cooldownTickNow,
+    quizState.currentQuestionIndex,
+    quizState.questions,
+    skillAttemptContext,
+  ]);
+
+  const activateQuizSkill = useCallback(
+    (skillId: string) => {
+      const currentQ = quizState.questions[quizState.currentQuestionIndex];
+      if (!currentQ) return;
+      const skill = getSkillById(skillId);
+      if (!skill || skill.beastId !== activeCompanion.id) return;
+
+      const avail = getSkillAvailability(
+        skill,
+        currentQ,
+        skillAttemptContext,
+        Date.now(),
+        hasEnglishVoice()
+      );
+      if (!avail.allowed) {
+        setSkillStatusMessage(avail.reason ?? 'Skill tidak tersedia');
+        return;
+      }
+
+      const effect = computeSkillEffect(skill, currentQ, skillAttemptContext);
+      if (!effect) {
+        setSkillStatusMessage('Tidak berlaku di soal ini');
+        return;
+      }
+
+      if (effect.audioAction) {
+        if (effect.audioAction.kind === 'sentence_beep') {
+          speakSentenceWithBlankBeep(effect.audioAction.text, effect.audioAction.rate);
+        } else {
+          speakWord(effect.audioAction.text, effect.audioAction.rate);
+        }
+      } else {
+        soundManager.playSkillCue();
+      }
+
+      if (
+        effect.lockScrambledFirstChar &&
+        (currentQ.type === 'SCRAMBLED_LETTERS' || currentQ.type === 'WORD_UNSCRAMBLE')
+      ) {
+        const pool =
+          currentQ.scrambledLetters ?? currentQ.correctAnswer.toUpperCase().split('');
+        let skipped = false;
+        const remaining = pool.filter((ch) => {
+          if (!skipped && ch.toUpperCase() === effect.lockScrambledFirstChar!.toUpperCase()) {
+            skipped = true;
+            return false;
+          }
+          return true;
+        });
+        setScrambledSlots([effect.lockScrambledFirstChar]);
+        setAvailableLetters(remaining.map((char, id) => ({ id, char })));
+      }
+
+      if (skill.usesPerLevel >= 0 && skill.mechanic !== 'SECOND_CHANCE') {
+        setSkillUsage((prev) => ({
+          ...prev,
+          [skill.id]: (prev[skill.id] ?? 0) + 1,
+        }));
+      }
+      if (skill.mechanic !== 'SECOND_CHANCE') {
+        recordSkillUsageLog(skill.id);
+      }
+
+      if (skill.cooldownMs > 0) {
+        const until = Date.now() + skill.cooldownMs;
+        setSkillCooldowns((prev) => ({ ...prev, [skill.id]: until }));
+        setCooldownTickNow(Date.now());
+      }
+
+      setActiveQuestionSkillEffect(effect);
+      setSkillStatusMessage(null);
+      if (skill.mechanic !== 'AUDIO_ASSIST') {
+        setQuestionSkillUsedId(skill.id);
+      }
+      if (skill.mechanic === 'SECOND_CHANCE') {
+        setSecondChanceArmed(true);
+      }
+    },
+    [
+      activeCompanion.id,
+      quizState.currentQuestionIndex,
+      quizState.questions,
+      recordSkillUsageLog,
+      skillAttemptContext,
+    ]
+  );
+
+  const submitQuizAnswerAttempt = useCallback(() => {
+    if (quizState.isAnswerChecked) return;
+    const currentQ = quizState.questions[quizState.currentQuestionIndex];
+    if (!currentQ) return;
+
+    if (secondChanceArmed && !secondChanceAttemptedOnCurrent) {
+      const wouldBeCorrect = evaluateQuestionAnswer(currentQ, {
+        selectedOption: quizState.selectedOption,
+        matchingAnswers,
+        typedAnswer,
+        scrambledSlots,
+        sentenceBuilderSlots,
+        categoryBucketAssignments,
+        memoryMatchedCards,
+        selectedTrueFalse,
+        selectedGridCoords,
+      });
+
+      if (!wouldBeCorrect) {
+        soundManager.playIncorrect();
+        if (questionSkillUsedId) {
+          setSkillUsage((prev) => ({
+            ...prev,
+            [questionSkillUsedId]: (prev[questionSkillUsedId] ?? 0) + 1,
+          }));
+          recordSkillUsageLog(questionSkillUsedId);
+        }
+        setSecondChanceArmed(false);
+        setSecondChanceAttemptedOnCurrent(true);
+        setSecondChanceMessage(
+          'Hampir! Coba sekali lagi — perbaiki jawabanmu lalu tekan PERIKSA JAWABAN.'
+        );
+        setActiveQuestionSkillEffect((prev) =>
+          prev && prev.mechanic === 'SECOND_CHANCE'
+            ? {
+                ...prev,
+                secondChanceArmed: false,
+                bannerTitle: 'Kesempatan Kedua Terpakai',
+                bannerText: 'Hampir! Coba sekali lagi. Perbaiki jawabanmu lalu periksa kembali.',
+              }
+            : prev
+        );
+        return;
+      }
+    }
+
+    setSecondChanceMessage(null);
+    checkQuizAnswer();
+  }, [
+    categoryBucketAssignments,
+    checkQuizAnswer,
+    matchingAnswers,
+    memoryMatchedCards,
+    questionSkillUsedId,
+    quizState.currentQuestionIndex,
+    quizState.isAnswerChecked,
+    quizState.questions,
+    quizState.selectedOption,
+    recordSkillUsageLog,
+    scrambledSlots,
+    secondChanceArmed,
+    secondChanceAttemptedOnCurrent,
+    selectedGridCoords,
+    selectedTrueFalse,
+    sentenceBuilderSlots,
+    typedAnswer,
+  ]);
+
   const nextQuizQuestion = useCallback(() => {
     if (quizState.currentQuestionIndex < quizState.questions.length - 1) {
       const nextIdx = quizState.currentQuestionIndex + 1;
@@ -1901,6 +2394,18 @@ export function useExplorerStore() {
     [activeUserId]
   );
 
+  const markLoreStoryRead = useCallback(
+    (storyId: string) => {
+      if (!activeUserId) return;
+      setLoreReadIdsList((prev) => {
+        const next = prev.includes(storyId) ? prev : [...prev, storyId];
+        safeWriteJson(`${LORE_READ_KEY_PREFIX}${activeUserId}`, next);
+        return next;
+      });
+    },
+    [activeUserId]
+  );
+
   const completeStory = useCallback(
     (storyId: string) => {
       if (!activeUserId) return;
@@ -1936,7 +2441,8 @@ export function useExplorerStore() {
   const equipCompanion = useCallback(
     (companionId: string) => {
       if (!activeUserId) return;
-      soundManager.playMatchPair();
+      soundManager.playEquipCue();
+      soundManager.playBeastCue(companionId);
       setRoot((prev) => {
         const current = prev.userData[activeUserId];
         if (!current) return prev;
@@ -1978,6 +2484,14 @@ export function useExplorerStore() {
         memoryMatchedCards,
         selectedTrueFalse,
         selectedGridCoords,
+        skillUsage,
+        skillCooldowns,
+        activeQuestionSkillEffect,
+        questionSkillUsedId,
+        secondChanceArmed,
+        secondChanceAttemptedOnCurrent,
+        secondChanceMessage,
+        preLevelSheetDismissed,
       };
       safeWriteJson(`${QUIZ_SESSION_KEY_PREFIX}${activeUserId}`, snapshot);
     }
@@ -1999,6 +2513,14 @@ export function useExplorerStore() {
     memoryMatchedCards,
     selectedTrueFalse,
     selectedGridCoords,
+    skillUsage,
+    skillCooldowns,
+    activeQuestionSkillEffect,
+    questionSkillUsedId,
+    secondChanceArmed,
+    secondChanceAttemptedOnCurrent,
+    secondChanceMessage,
+    preLevelSheetDismissed,
   ]);
 
   const applySavedQuizSnapshot = useCallback((snapshot: PersistedQuizSession) => {
@@ -2017,6 +2539,15 @@ export function useExplorerStore() {
     setMemoryMatchedCards(snapshot.memoryMatchedCards ?? []);
     setSelectedTrueFalse(snapshot.selectedTrueFalse ?? null);
     setSelectedGridCoords(snapshot.selectedGridCoords ?? []);
+    setSkillUsage(snapshot.skillUsage ?? {});
+    setSkillCooldowns(snapshot.skillCooldowns ?? {});
+    setActiveQuestionSkillEffect(snapshot.activeQuestionSkillEffect ?? null);
+    setQuestionSkillUsedId(snapshot.questionSkillUsedId ?? null);
+    setSecondChanceArmed(Boolean(snapshot.secondChanceArmed));
+    setSecondChanceAttemptedOnCurrent(Boolean(snapshot.secondChanceAttemptedOnCurrent));
+    setSecondChanceMessage(snapshot.secondChanceMessage ?? null);
+    setPreLevelSheetDismissed(Boolean(snapshot.preLevelSheetDismissed));
+    setSkillStatusMessage(null);
   }, []);
 
   const syncWithBrowserLocation = useCallback(
@@ -2068,8 +2599,13 @@ export function useExplorerStore() {
         if (parsed.tab === 'lore') {
           if (parsed.storyId) {
             const matchedStory = ADVENTURE_STORIES.find((s) => s.id === parsed.storyId) ?? null;
-            setActiveStory(matchedStory);
-            if (!matchedStory && allowReplaceRedirect) {
+            const pathLevels =
+              activeUserData.levelsByPath[activeUserData.profile.currentPath] ?? [];
+            const isUnlocked = matchedStory
+              ? isRegionUnlocked(pathLevels, matchedStory.stageNumber)
+              : false;
+            setActiveStory(isUnlocked ? matchedStory : null);
+            if ((!matchedStory || !isUnlocked) && allowReplaceRedirect) {
               navigateBrowserUrl('/lore', true);
             }
           } else {
@@ -2231,6 +2767,16 @@ export function useExplorerStore() {
     });
   }, []);
 
+  const setSeasonThemePreference = useCallback((nextPref: SeasonPreference) => {
+    setSeasonPreference(nextPref);
+    try {
+      window.localStorage.setItem(SEASON_PREFERENCE_KEY, nextPref);
+    } catch {
+      // Graceful no-op
+    }
+    switchSeasonTheme(nextPref);
+  }, []);
+
   const dismissStorageWarning = useCallback(() => {
     setStorageWarning(null);
   }, []);
@@ -2241,8 +2787,12 @@ export function useExplorerStore() {
     const handleStorageChange = (event: StorageEvent) => {
       if (event.storageArea !== window.localStorage) return;
       if (event.key === STORAGE_KEY && event.newValue) {
+        if (event.newValue === event.oldValue || event.newValue === lastSavedRootJsonRef.current) {
+          return;
+        }
         try {
           const parsed = JSON.parse(event.newValue) as PersistedRoot;
+          lastSavedRootJsonRef.current = event.newValue;
           setRoot({
             activeUserId: parsed.activeUserId ?? null,
             accounts: parsed.accounts ?? {},
@@ -2253,12 +2803,14 @@ export function useExplorerStore() {
         }
       } else if (event.key === SOUND_KEY && event.newValue !== null) {
         const next = event.newValue === 'true';
-        setIsSoundEnabled(next);
+        setIsSoundEnabled((prev) => (prev === next ? prev : next));
         soundManager.setEnabled(next);
       } else if (event.key === HIGH_CONTRAST_KEY && event.newValue !== null) {
-        setHighContrast(event.newValue === 'true');
+        const next = event.newValue === 'true';
+        setHighContrast((prev) => (prev === next ? prev : next));
       } else if (event.key === REDUCED_MOTION_KEY && event.newValue !== null) {
-        setReducedMotion(event.newValue === 'true');
+        const next = event.newValue === 'true';
+        setReducedMotion((prev) => (prev === next ? prev : next));
       }
     };
     window.addEventListener('storage', handleStorageChange);
@@ -2395,6 +2947,10 @@ export function useExplorerStore() {
     toggleHighContrast,
     reducedMotion,
     toggleReducedMotion,
+    seasonPreference,
+    activeSeason,
+    seasonTheme,
+    setSeasonThemePreference,
     showFirstTimeGuide,
     guideStep,
     advanceGuide,
@@ -2499,10 +3055,22 @@ export function useExplorerStore() {
     setVocabCategoryFilter,
     toggleLearnedWord,
     storyCompletions,
+    loreReadStoryIds,
     activeStory,
     setActiveStory: openStory,
     completeStory,
+    markLoreStoryRead,
     companionsList,
+    activeCompanion,
+    companionSkills,
+    skillAvailabilities,
+    activeSkillEffect: activeQuestionSkillEffect,
+    skillStatusMessage,
+    secondChanceMessage,
+    preLevelSkill,
+    activateQuizSkill,
+    dismissPreLevelSkill,
+    submitQuizAnswerAttempt,
     equipCompanion,
     speakWord,
     // Web Storage & Backup

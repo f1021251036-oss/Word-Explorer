@@ -14,6 +14,13 @@ import {
   type LearningPath,
   type UserProfile,
 } from '../data/models';
+import {
+  SEASON_OPTIONS,
+  SEASON_THEME_CONFIGS,
+  type SeasonId,
+  type SeasonPreference,
+  type SeasonThemeConfig,
+} from '../utils/seasonTheme';
 
 interface SettingsScreenProps {
   profile: UserProfile | null;
@@ -21,9 +28,13 @@ interface SettingsScreenProps {
   isSoundEnabled: boolean;
   highContrast: boolean;
   reducedMotion: boolean;
+  seasonPreference?: SeasonPreference;
+  activeSeason?: SeasonId;
+  seasonTheme?: SeasonThemeConfig;
   onToggleSound: () => void;
   onToggleHighContrast: () => void;
   onToggleReducedMotion: () => void;
+  onChangeSeasonPreference?: (pref: SeasonPreference) => void;
   onChangePath: (path: LearningPath) => void;
   onReplayGuide: () => void;
   onExportBackup: () => string | null;
@@ -37,9 +48,13 @@ export function SettingsScreen({
   isSoundEnabled,
   highContrast,
   reducedMotion,
+  seasonPreference = 'auto',
+  activeSeason = 'summer',
+  seasonTheme = SEASON_THEME_CONFIGS.summer,
   onToggleSound,
   onToggleHighContrast,
   onToggleReducedMotion,
+  onChangeSeasonPreference,
   onChangePath,
   onReplayGuide,
   onExportBackup,
@@ -152,6 +167,40 @@ export function SettingsScreen({
             </button>
           </div>
         </ParchmentDossierCard>
+
+        {/* Seasonal Palette & Map Decorations */}
+        {onChangeSeasonPreference && (
+          <ParchmentDossierCard>
+            <h2 className="dossier-card-heading">Tema Musiman &amp; Dekorasi Peta</h2>
+            <p className="settings-item-desc" style={{ marginTop: '6px' }}>
+              Palet aktif saat ini:{' '}
+              <strong>
+                {seasonTheme.emoji} {seasonTheme.label}
+              </strong>{' '}
+              ({seasonPreference === 'auto' ? 'Otomatis sesuai kalender' : `Pratinjau ${activeSeason}`}).
+              Pada bulan liburan (Desember), peta otomatis menampilkan dekorasi perayaan.
+            </p>
+            <div className="season-selector-grid" role="radiogroup" aria-label="Pilih tema musiman">
+              {SEASON_OPTIONS.map((opt) => {
+                const selected = seasonPreference === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    data-testid={`season_option_${opt.id}`}
+                    className={`season-option-chip ${selected ? 'is-selected' : ''}`}
+                    onClick={() => onChangeSeasonPreference(opt.id)}
+                  >
+                    <span aria-hidden="true">{opt.emoji}</span>
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </ParchmentDossierCard>
+        )}
 
         {/* Learning Path & Tutorial */}
         <ParchmentDossierCard>

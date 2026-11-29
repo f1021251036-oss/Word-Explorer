@@ -15,6 +15,12 @@ class WebSoundManager {
     this.enabled = value;
   }
 
+  getAudioStatus(): 'muted' | 'locked' | 'running' {
+    if (!this.enabled) return 'muted';
+    if (!this.ctx || this.ctx.state === 'suspended') return 'locked';
+    return 'running';
+  }
+
   private installFirstGestureUnlock() {
     if (typeof window === 'undefined' || this.gestureHooked) return;
     this.gestureHooked = true;
@@ -124,29 +130,252 @@ class WebSoundManager {
   playClick() {
     this.playSweep(580, 350, 25, 0.07);
   }
+
+  playSkillCue() {
+    this.playChimeSequence([659.25, 783.99, 987.77], [45, 50, 120], 0.12);
+  }
+
+  playEquipCue() {
+    this.playChimeSequence([523.25, 783.99, 1046.5, 1318.51], [45, 45, 55, 160], 0.14);
+  }
+
+  playBeastCue(beastId: string) {
+    switch (beastId) {
+      case 'parrot':
+        this.playChimeSequence([783.99, 987.77, 880], [45, 45, 100], 0.11);
+        break;
+      case 'otter':
+        this.playChimeSequence([587.33, 880], [50, 110], 0.11);
+        break;
+      case 'fennec':
+        this.playChimeSequence([987.77, 1174.66], [40, 95], 0.1);
+        break;
+      case 'hawk':
+        this.playChimeSequence([659.25, 987.77], [55, 140], 0.12);
+        break;
+      case 'griffin':
+        this.playChimeSequence([440, 554.37, 659.25], [60, 60, 160], 0.13);
+        break;
+      case 'phoenix':
+        this.playChimeSequence([587.33, 739.99, 1174.66], [50, 55, 170], 0.13);
+        break;
+      case 'dragon':
+        this.playChimeSequence([392, 587.33, 783.99, 1174.66], [50, 55, 65, 180], 0.13);
+        break;
+      default:
+        this.playChimeSequence([659.25, 880], [45, 110], 0.11);
+        break;
+    }
+  }
+
+  playBlankBeep() {
+    this.playChimeSequence([523.25], [140], 0.12);
+  }
+
+  private currentBeastSource: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
+
+  playBeastSound(beastId: string, kind: 'tap' | 'idle') {
+    if (!this.enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    if (this.currentBeastSource) {
+      try {
+        const prev = this.currentBeastSource;
+        const now = ctx.currentTime;
+        prev.gain.gain.setValueAtTime(prev.gain.gain.value, now);
+        prev.gain.gain.linearRampToValueAtTime(0.001, now + 0.03);
+        window.setTimeout(() => {
+          prev.oscs.forEach((o) => {
+            try { o.stop(); } catch {}
+          });
+        }, 35);
+      } catch {}
+      this.currentBeastSource = null;
+    }
+
+    const now = ctx.currentTime;
+    const masterGain = ctx.createGain();
+    const vol = kind === 'idle' ? 0.07 : 0.12;
+    masterGain.gain.setValueAtTime(0.001, now);
+    masterGain.gain.linearRampToValueAtTime(vol, now + 0.015);
+    masterGain.connect(ctx.destination);
+    const oscs: OscillatorNode[] = [];
+
+    const addTone = (freq: number, startSec: number, durSec: number, type: OscillatorType = 'triangle', gainFactor = 1.0) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + startSec);
+      g.gain.setValueAtTime(0.001, now + startSec);
+      g.gain.linearRampToValueAtTime(vol * gainFactor, now + startSec + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, now + startSec + durSec);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now + startSec);
+      osc.stop(now + startSec + durSec + 0.01);
+      oscs.push(osc);
+    };
+
+    if (kind === 'tap') {
+      switch (beastId) {
+        case 'fox':
+          addTone(550, 0, 0.09, 'triangle');
+          addTone(720, 0.08, 0.09, 'triangle');
+          addTone(900, 0.16, 0.11, 'triangle');
+          break;
+        case 'parrot':
+          addTone(750, 0, 0.15, 'sawtooth');
+          addTone(650, 0.14, 0.15, 'sine');
+          break;
+        case 'otter':
+          addTone(1300, 0, 0.06);
+          addTone(1500, 0.06, 0.06);
+          addTone(700, 0.12, 0.08, 'sine');
+          break;
+        case 'fennec':
+          addTone(1050, 0, 0.35, 'sine');
+          break;
+        case 'hawk':
+          addTone(2000, 0, 0.15, 'sawtooth');
+          addTone(1400, 0.12, 0.2, 'sawtooth');
+          break;
+        case 'griffin':
+          addTone(1600, 0, 0.12, 'sine');
+          addTone(110, 0.04, 0.25, 'sawtooth', 0.8);
+          break;
+        case 'phoenix':
+          addTone(800, 0, 0.1, 'sawtooth');
+          addTone(1400, 0.08, 0.18, 'triangle');
+          break;
+        case 'dragon':
+          addTone(900, 0, 0.18, 'triangle');
+          addTone(120, 0.05, 0.2, 'sawtooth', 0.8);
+          break;
+        default:
+          addTone(650, 0, 0.12);
+          break;
+      }
+    } else {
+      switch (beastId) {
+        case 'fox':
+          [600, 750, 900, 1050, 850].forEach((f, i) => addTone(f, i * 0.4, 0.25, 'triangle', 0.8));
+          break;
+        case 'parrot':
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => addTone(f, i * 0.3, 0.28, 'sine', 0.8));
+          break;
+        case 'otter':
+          [800, 1100, 1350, 900].forEach((f, i) => addTone(f, i * 0.3, 0.2, 'triangle', 0.8));
+          break;
+        case 'fennec':
+          [900, 1100, 1250].forEach((f, i) => addTone(f, i * 0.4, 0.3, 'sine', 0.7));
+          break;
+        case 'hawk':
+          [1400, 1100, 850, 650].forEach((f, i) => addTone(f, i * 0.4, 0.35, 'sawtooth', 0.7));
+          break;
+        case 'griffin':
+          [440, 554.37, 659.25, 880].forEach((f, i) => addTone(f, i * 0.35, 0.4, 'triangle', 0.8));
+          break;
+        case 'phoenix':
+          [587.33, 739.99, 880, 1174.66].forEach((f, i) => addTone(f, i * 0.3, 0.3, 'sine', 0.8));
+          break;
+        case 'dragon':
+          [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, i) => addTone(f, i * 0.25, 0.35, 'triangle', 0.8));
+          break;
+        default:
+          addTone(650, 0, 0.5, 'sine', 0.8);
+          break;
+      }
+    }
+
+    this.currentBeastSource = { oscs, gain: masterGain };
+  }
 }
 
 export const soundManager = new WebSoundManager();
 
-export function speakWord(word: string): void {
-  if (typeof window === 'undefined' || !word.trim()) return;
+export function hasEnglishVoice(): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
   try {
-    if ('speechSynthesis' in window) {
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      // On some mobile browsers voices populate lazily; SpeechSynthesisUtterance still works if API exists
+      return typeof window.SpeechSynthesisUtterance === 'function';
+    }
+    return voices.some((v) => v.lang.toLowerCase().startsWith('en'));
+  } catch {
+    return false;
+  }
+}
+
+export function speakWord(word: string, rate = 0.92): boolean {
+  if (typeof window === 'undefined' || !word.trim()) return false;
+  try {
+    if ('speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function') {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(word);
       utterance.lang = 'en-US';
-      utterance.rate = 0.92;
+      utterance.rate = Math.max(0.45, Math.min(1.4, rate));
       const voices = window.speechSynthesis.getVoices();
       const preferredVoice =
         voices.find((v) => v.lang.toLowerCase() === 'en-us') ??
         voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+      if (voices.length > 0 && !preferredVoice) {
+        return false;
+      }
       if (preferredVoice) {
         utterance.voice = preferredVoice;
       }
       window.speechSynthesis.speak(utterance);
+      return true;
     }
   } catch {
     // Graceful no-op when browser speechSynthesis is blocked or unsupported
+  }
+  return false;
+}
+
+export function speakSentenceWithBlankBeep(sentence: string, rate = 0.9): boolean {
+  if (typeof window === 'undefined' || !sentence.trim()) return false;
+  if (!hasEnglishVoice()) return false;
+  const parts = sentence.split(/_{2,}/);
+  if (parts.length <= 1) {
+    return speakWord(sentence, rate);
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const before = parts[0].trim();
+    const after = parts.slice(1).join(' ').trim();
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((v) => v.lang.toLowerCase() === 'en-us') ??
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (voices.length > 0 && !preferredVoice) {
+      return false;
+    }
+
+    const speakPart = (text: string, onEnd?: () => void) => {
+      if (!text) {
+        onEnd?.();
+        return;
+      }
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.lang = 'en-US';
+      utt.rate = rate;
+      if (preferredVoice) utt.voice = preferredVoice;
+      if (onEnd) utt.onend = onEnd;
+      window.speechSynthesis.speak(utt);
+    };
+
+    speakPart(before, () => {
+      soundManager.playBlankBeep();
+      if (after) {
+        window.setTimeout(() => speakPart(after), 220);
+      }
+    });
+    return true;
+  } catch {
+    return false;
   }
 }
 

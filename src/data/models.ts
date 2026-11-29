@@ -102,6 +102,9 @@ export interface CompanionAnimal {
   requiredStreak: number;
   isMythical: boolean;
   emoji: string;
+  modelId?: string;
+  accessories?: string[];
+  skillIds?: [string, string];
 }
 
 export interface UserProfile {
@@ -272,6 +275,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 0,
     isMythical: false,
     emoji: '🦊',
+    modelId: 'fox',
+    accessories: ['Syal daun penjelajah', 'Kacamata penerbang', 'Tas selempang & gulungan peta'],
+    skillIds: ['fox_trail', 'fox_nose'],
   },
   {
     id: 'parrot',
@@ -282,6 +288,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 7,
     isMythical: false,
     emoji: '🦜',
+    modelId: 'parrot',
+    accessories: ['Headphone mini penjelajah', 'Not musik akustik'],
+    skillIds: ['parrot_echo', 'parrot_warmup'],
   },
   {
     id: 'otter',
@@ -292,6 +301,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 14,
     isMythical: false,
     emoji: '🦦',
+    modelId: 'otter',
+    accessories: ['Masker snorkel laguna', 'Koin emas kuno'],
+    skillIds: ['otter_coin', 'otter_sieve'],
   },
   {
     id: 'fennec',
@@ -302,6 +314,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 21,
     isMythical: false,
     emoji: '🐾',
+    modelId: 'fennec',
+    accessories: ['Syal gurun madu', 'Kacamata bundar gurun'],
+    skillIds: ['fennec_ears', 'fennec_whisper'],
   },
   {
     id: 'hawk',
@@ -312,6 +327,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 28,
     isMythical: false,
     emoji: '🦅',
+    modelId: 'hawk',
+    accessories: ['Topi pilot berbulu', 'Tabung peta selempang'],
+    skillIds: ['hawk_eye', 'hawk_map'],
   },
   {
     id: 'griffin',
@@ -322,6 +340,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 30,
     isMythical: true,
     emoji: '🦁',
+    modelId: 'griffin',
+    accessories: ['Mahkota daun salam', 'Pilar marmer klasik'],
+    skillIds: ['griffin_root', 'griffin_shield'],
   },
   {
     id: 'phoenix',
@@ -332,6 +353,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 60,
     isMythical: true,
     emoji: '🔥',
+    modelId: 'phoenix',
+    accessories: ['Halo cakram surya', 'Bulu ekor pijar'],
+    skillIds: ['phoenix_rebirth', 'phoenix_flame'],
   },
   {
     id: 'dragon',
@@ -342,6 +366,9 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
     requiredStreak: 90,
     isMythical: true,
     emoji: '🐉',
+    modelId: 'dragon',
+    accessories: ['Kalung lentera mini', 'Tanduk & gugus kristal'],
+    skillIds: ['dragon_omni', 'dragon_vault'],
   },
 ];
 

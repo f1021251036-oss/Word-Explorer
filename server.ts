@@ -9,33 +9,87 @@ import nodemailer from 'nodemailer';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function parseEnvFileEntries(content: string): Array<[string, string]> {
+  const entries: Array<[string, string]> = [];
+  for (const rawLine of content.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (line.startsWith('export ')) {
+      line = line.slice('export '.length).trim();
+    }
+    const eqIdx = line.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = line.slice(0, eqIdx).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+
+    let val = line.slice(eqIdx + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+      (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+    ) {
+      val = val.slice(1, -1);
+    } else {
+      const commentIdx = val.search(/\s+#/);
+      if (commentIdx >= 0) {
+        val = val.slice(0, commentIdx).trim();
+      }
+    }
+    entries.push([key, val]);
+  }
+  return entries;
+}
+
+function isPlaceholderEnvValue(value: string | undefined): boolean {
+  if (!value) return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  return (
+    lower.includes('your-') ||
+    lower.includes('your_') ||
+    lower.includes('replace-with') ||
+    lower.includes('change-this') ||
+    lower.includes('example.com')
+  );
+}
+
 function loadLocalEnvIfPresent(): void {
-  const candidates = [
-    path.resolve(process.cwd(), '.env'),
+  // Load lowest-to-highest file priority; only preserve real (non-placeholder) runtime process.env values
+  const rawCandidates = [
     path.resolve(__dirname, '.env'),
+    path.resolve(process.cwd(), '.env'),
+    path.resolve(__dirname, '.env.local'),
+    path.resolve(process.cwd(), '.env.local'),
   ];
+  const candidates = Array.from(new Set(rawCandidates));
+  const initialRealEnvKeys = new Set(
+    Object.entries(process.env)
+      .filter(([, value]) => !isPlaceholderEnvValue(value))
+      .map(([key]) => key)
+  );
+
   for (const envPath of candidates) {
     if (!fs.existsSync(envPath)) continue;
     try {
       const content = fs.readFileSync(envPath, 'utf8');
-      for (const rawLine of content.split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith('#')) continue;
-        const eqIdx = line.indexOf('=');
-        if (eqIdx <= 0) continue;
-        const key = line.slice(0, eqIdx).trim();
-        let val = line.slice(eqIdx + 1).trim();
-        if (
-          (val.startsWith('"') && val.endsWith('"')) ||
-          (val.startsWith("'") && val.endsWith("'"))
-        ) {
-          val = val.slice(1, -1);
+      for (const [key, val] of parseEnvFileEntries(content)) {
+        if (!val) continue;
+        if (key === 'ALLOWED_ORIGIN') {
+          const existing = (process.env.ALLOWED_ORIGIN ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s && !isPlaceholderEnvValue(s));
+          const incoming = val
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s) => s && !isPlaceholderEnvValue(s));
+          process.env.ALLOWED_ORIGIN = Array.from(new Set([...existing, ...incoming])).join(',');
+          continue;
         }
-        if (process.env[key] === undefined) {
+        if (!initialRealEnvKeys.has(key)) {
           process.env[key] = val;
         }
       }
-      break;
     } catch {
       // Ignore unreadable local .env file
     }
@@ -80,16 +134,26 @@ interface SmtpConfig {
 
 function readSmtpConfig(): SmtpConfig {
   const host = (process.env.SMTP_HOST ?? '').trim();
-  const port = Number(process.env.SMTP_PORT ?? 587) || 587;
+  const rawPort = (process.env.SMTP_PORT ?? '').trim();
+  const parsedPort = rawPort ? Number(rawPort) : 587;
+  const port =
+    Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+      ? parsedPort
+      : 587;
   const username = (process.env.SMTP_USERNAME ?? '').trim();
-  const password = (process.env.SMTP_PASSWORD ?? '').trim();
+  const rawPassword = (process.env.SMTP_PASSWORD ?? '').trim();
+  const password =
+    host.toLowerCase() === 'smtp.gmail.com'
+      ? rawPassword.replace(/\s+/g, '')
+      : rawPassword;
   const fromEmail =
     (process.env.SMTP_FROM_EMAIL ?? '').trim() ||
     (username.includes('@') ? username : 'noreply@wordexplorer.app');
   const configured =
     Boolean(host && username && password) &&
-    !username.includes('your-') &&
-    !password.includes('your-');
+    !isPlaceholderEnvValue(host) &&
+    !isPlaceholderEnvValue(username) &&
+    !isPlaceholderEnvValue(password);
   return { configured, host, port, username, password, fromEmail };
 }
 
@@ -203,13 +267,14 @@ async function startServer() {
 
   app.use(express.json({ limit: '32kb' }));
 
-  // Health endpoint (strictly boolean configuration flags, zero secrets)
+  // Health endpoint (strictly public configuration flags & public OAuth Client ID, zero secrets)
   app.get('/api/health', (_req: Request, res: Response) => {
     const smtp = readSmtpConfig();
     res.json({
       ok: true,
       smtpConfigured: smtp.configured,
       googleOAuthConfigured: Boolean(GOOGLE_WEB_CLIENT_ID),
+      googleWebClientId: GOOGLE_WEB_CLIENT_ID || undefined,
       mode: isProduction ? 'production' : 'development',
       timestamp: new Date().toISOString(),
     });
@@ -276,6 +341,9 @@ async function startServer() {
             user: smtp.username,
             pass: smtp.password,
           },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
           tls: {
             rejectUnauthorized: true,
           },
@@ -306,10 +374,20 @@ async function startServer() {
         return;
       } catch (err) {
         otpStore.delete(email);
-        console.error('[WordExplorer Server] SMTP send error:', err instanceof Error ? err.message : err);
+        const errMsg = err instanceof Error ? err.message : String(err);
+        const isAuthFailure =
+          errMsg.includes('535') ||
+          errMsg.includes('BadCredentials') ||
+          (typeof err === 'object' &&
+            err !== null &&
+            'code' in err &&
+            (err as { code?: string }).code === 'EAUTH');
+        console.info('[WordExplorer Server] SMTP send failed:', errMsg);
         res.status(502).json({
           ok: false,
-          error: 'Gagal mengirim email OTP melalui server SMTP. Periksa konfigurasi SMTP.',
+          error: isAuthFailure
+            ? 'Autentikasi SMTP ditolak server email (535). Pastikan SMTP_USERNAME dan App Password Gmail 16 karakter yang aktif sudah benar.'
+            : 'Gagal mengirim email OTP melalui server SMTP. Periksa konfigurasi SMTP.',
         });
         return;
       }
@@ -420,6 +498,10 @@ async function startServer() {
       res.status(400).json({ ok: false, error: 'Token kredensial Google tidak ditemukan.' });
       return;
     }
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(idToken)) {
+      res.status(400).json({ ok: false, error: 'Format token kredensial Google tidak valid.' });
+      return;
+    }
 
     try {
       const ticket = await googleClient.verifyIdToken({
@@ -446,7 +528,7 @@ async function startServer() {
         },
       });
     } catch (err) {
-      console.error('[WordExplorer Server] Google verify error:', err instanceof Error ? err.message : err);
+      console.info('[WordExplorer Server] Google verify rejected:', err instanceof Error ? err.message : err);
       res.status(401).json({
         ok: false,
         error: 'Verifikasi token Google gagal atau kadaluarsa.',

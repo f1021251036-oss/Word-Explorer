@@ -11,6 +11,7 @@ import {
   StarIcon,
   TentIcon,
 } from '../components/ExpeditionIcons';
+import { MidnightCountdown } from '../components/MidnightCountdown';
 import {
   HandDrawnWindingTrail,
   ParchmentDossierCard,
@@ -32,7 +33,7 @@ interface DashboardScreenProps {
   levels: LevelInfo[];
   selectedPath: LearningPath;
   dailyCompletedCount: number;
-  timeUntilMidnightReset: string;
+  timeUntilMidnightReset?: string;
   dailyVocabAssignments: DailyVocabAssignment[];
   onContinueToMap: (level: LevelInfo | null) => void;
   onReplayGuide: () => void;
@@ -52,7 +53,7 @@ export function DashboardScreen({
   levels,
   selectedPath,
   dailyCompletedCount,
-  timeUntilMidnightReset,
+  timeUntilMidnightReset: _timeUntilMidnightReset,
   dailyVocabAssignments,
   onContinueToMap,
   onReplayGuide,
@@ -116,6 +117,8 @@ export function DashboardScreen({
                 src="/assets/char_adventurer_explorer.jpg"
                 alt="Avatar Penjelajah"
                 className="dossier-avatar-img"
+                width={68}
+                height={68}
                 loading="lazy"
                 decoding="async"
               />
@@ -165,7 +168,7 @@ export function DashboardScreen({
             </div>
             <span className="pocketwatch-badge" title="Reset batas harian">
               <LanternIcon size={14} />
-              <span>{timeUntilMidnightReset}</span>
+              <span><MidnightCountdown /></span>
             </span>
           </div>
 
@@ -228,9 +231,13 @@ export function DashboardScreen({
                 : 'Lanjutkan Petualangan'
             }
             subLabel={
-              dailyCompletedCount >= DAILY_LEVEL_LIMIT
-                ? `3 pos hari ini selesai • Reset dalam ${timeUntilMidnightReset}`
-                : `Menuju ${nextAvailableLevel?.title ?? 'Stage 1-1'}`
+              dailyCompletedCount >= DAILY_LEVEL_LIMIT ? (
+                <>
+                  3 pos hari ini selesai • Reset dalam <MidnightCountdown />
+                </>
+              ) : (
+                `Menuju ${nextAvailableLevel?.title ?? 'Stage 1-1'}`
+              )
             }
             testTag="continue_adventure_button"
             icon={<CompassIcon size={24} />}

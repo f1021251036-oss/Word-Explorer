@@ -1,8 +1,9 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   CheckmarkIcon,
   CompassIcon,
   CrossIcon,
+  LockIcon,
   renderPictureTapIcon,
   ResetIcon,
   ScrollIcon,
@@ -11,6 +12,7 @@ import {
 import { ParchmentDossierCard } from './SignatureWidgets';
 import { javaStringHashCode, shuffleWithRng } from '../data/questionGenerator';
 import type { PictureOption, Question } from '../data/vocabCatalog';
+import type { ActiveQuestionSkillEffect } from '../skills/skillController';
 
 function deterministicRng(seedStr: string): () => number {
   let state = (Math.abs(javaStringHashCode(seedStr)) + 1) >>> 0;
@@ -86,6 +88,7 @@ export function DragAndMatchRenderer({
   matchingSelectedEnglish,
   matchingAnswers,
   isAnswerChecked,
+  skillEffect,
   onSelectEnglish,
   onPairIndonesian,
   onAssignDirect,
@@ -96,6 +99,7 @@ export function DragAndMatchRenderer({
   matchingSelectedEnglish: string | null;
   matchingAnswers: Record<string, string>;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onSelectEnglish: (eng: string) => void;
   onPairIndonesian: (indo: string) => void;
   onAssignDirect: (eng: string, indo: string) => void;
@@ -108,6 +112,10 @@ export function DragAndMatchRenderer({
   const indonesianWords = useMemo(
     () => shuffleWithRng(Object.values(pairs), deterministicRng(`${question.id}_match`)),
     [pairs, question.id]
+  );
+  const eliminatedIndoSet = useMemo(
+    () => new Set(skillEffect?.eliminatedIndoOptions ?? []),
+    [skillEffect?.eliminatedIndoOptions]
   );
 
   return (
@@ -159,13 +167,22 @@ export function DragAndMatchRenderer({
             const pairedEntry = Object.entries(matchingAnswers).find(([, val]) => val === indo);
             const pairedEng = pairedEntry?.[0] ?? null;
             const isDragOver = dragHoverIndo === indo;
+            const matchesEliminatedTarget =
+              !skillEffect?.eliminatedForEnglish ||
+              skillEffect.eliminatedForEnglish === matchingSelectedEnglish;
+            const isEliminated =
+              eliminatedIndoSet.has(indo) &&
+              Boolean(matchingSelectedEnglish) &&
+              matchesEliminatedTarget &&
+              !pairedEng;
 
             return (
               <button
                 key={indo}
                 type="button"
+                disabled={isEliminated}
                 onDragOver={(e) => {
-                  if (!isAnswerChecked) {
+                  if (!isAnswerChecked && !isEliminated) {
                     e.preventDefault();
                     setDragHoverIndo(indo);
                   }
@@ -174,14 +191,14 @@ export function DragAndMatchRenderer({
                 onDrop={(e) => {
                   e.preventDefault();
                   setDragHoverIndo(null);
-                  if (isAnswerChecked) return;
+                  if (isAnswerChecked || isEliminated) return;
                   const droppedEng = e.dataTransfer.getData('text/plain');
                   if (droppedEng && englishWords.includes(droppedEng)) {
                     onAssignDirect(droppedEng, indo);
                   }
                 }}
                 onClick={() => {
-                  if (isAnswerChecked) return;
+                  if (isAnswerChecked || isEliminated) return;
                   if (matchingSelectedEnglish) {
                     onPairIndonesian(indo);
                   } else if (pairedEng) {
@@ -190,10 +207,13 @@ export function DragAndMatchRenderer({
                 }}
                 className={`match-card match-card--indo ${pairedEng ? 'is-selected' : ''} ${
                   isDragOver ? 'is-drop-hover' : ''
-                }`}
+                } ${isEliminated ? 'is-skill-eliminated' : ''}`}
                 data-testid={`match_indo_${indo}`}
               >
                 <span className="match-indo-text">{indo}</span>
+                {isEliminated && (
+                  <span className="state-tag state-tag--wrong">Dieliminasi</span>
+                )}
                 {pairedEng && (
                   <span className="match-paired-tag">
                     ➔ {pairedEng} {!isAnswerChecked && <small>(Batal)</small>}
@@ -216,6 +236,7 @@ export function InteractiveFillBlankRenderer({
   typedAnswer,
   clueStep,
   isAnswerChecked,
+  skillEffect,
   onTypedChange,
   onAdvanceClue,
   onSpeak,
@@ -225,11 +246,13 @@ export function InteractiveFillBlankRenderer({
   typedAnswer: string;
   clueStep: number;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onTypedChange: (value: string) => void;
   onAdvanceClue: () => void;
   onSpeak: (word: string) => void;
   onSubmitEnter?: () => void;
 }) {
+  void skillEffect;
   return (
     <div className="quiz-block">
       <div className="quiz-surface-card">
@@ -280,6 +303,8 @@ export function WordUnscrambleRenderer({
   slots,
   availableLetters,
   isAnswerChecked,
+  skillEffect,
+  lockedFirstSlot,
   onPickLetter,
   onRemoveSlot,
   onReset,
@@ -287,10 +312,17 @@ export function WordUnscrambleRenderer({
   slots: string[];
   availableLetters: Array<{ id: number; char: string }>;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
+  lockedFirstSlot?: boolean;
   onPickLetter: (id: number, char: string) => void;
   onRemoveSlot: (slotIndex: number) => void;
   onReset: () => void;
 }) {
+  const partialCorrectSet = useMemo(
+    () => new Set(skillEffect?.partialScrambledCorrectIndices ?? []),
+    [skillEffect?.partialScrambledCorrectIndices]
+  );
+
   return (
     <div className="quiz-block">
       <p className="quiz-instruction">Ketuk huruf di bawah untuk menyusun kata:</p>
@@ -300,19 +332,40 @@ export function WordUnscrambleRenderer({
           <span className="quiz-placeholder-text">Ketuk huruf-huruf di bawah...</span>
         ) : (
           <div className="scramble-row">
-            {slots.map((char, idx) => (
-              <button
-                key={`${idx}_${char}`}
-                type="button"
-                disabled={isAnswerChecked}
-                className="scramble-tile is-placed"
-                onClick={() => onRemoveSlot(idx)}
-                data-testid={`scramble_slot_${idx}`}
-                aria-label={`Hapus huruf ${char} di posisi ${idx + 1}`}
-              >
-                {char}
-              </button>
-            ))}
+            {slots.map((char, idx) => {
+              const isLockedFirst = Boolean(lockedFirstSlot && idx === 0);
+              const isPartialRight = partialCorrectSet.has(idx);
+              return (
+                <button
+                  key={`${idx}_${char}`}
+                  type="button"
+                  disabled={isAnswerChecked || isLockedFirst}
+                  className={`scramble-tile is-placed ${isLockedFirst ? 'is-skill-locked' : ''} ${
+                    isPartialRight ? 'is-skill-partial-ok' : ''
+                  }`}
+                  onClick={() => {
+                    if (!isLockedFirst) onRemoveSlot(idx);
+                  }}
+                  data-testid={`scramble_slot_${idx}`}
+                  aria-label={
+                    isLockedFirst
+                      ? `Huruf ${char} terkunci di posisi 1`
+                      : isPartialRight
+                      ? `Huruf ${char} tepat di posisi ${idx + 1}`
+                      : `Hapus huruf ${char} di posisi ${idx + 1}`
+                  }
+                >
+                  <span>{char}</span>
+                  {isLockedFirst && <LockIcon size={12} />}
+                  {isPartialRight && (
+                    <span className="skill-partial-tag">
+                      <CheckmarkIcon size={11} />
+                      <span>Tepat</span>
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -349,6 +402,7 @@ export function SentenceBuilderRenderer({
   slots,
   availableChips,
   isAnswerChecked,
+  skillEffect,
   onPickChip,
   onRemoveSlot,
   onReset,
@@ -356,11 +410,21 @@ export function SentenceBuilderRenderer({
   slots: string[];
   availableChips: Array<{ id: number; token: string }>;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onPickChip: (id: number, token: string) => void;
   onRemoveSlot: (slotIndex: number) => void;
   onReset: () => void;
 }) {
   const [dropActive, setDropActive] = useState(false);
+  const partialCorrectSet = useMemo(
+    () => new Set(skillEffect?.partialSentenceCorrectIndices ?? []),
+    [skillEffect?.partialSentenceCorrectIndices]
+  );
+  const firstHintToken = skillEffect?.highlightSentenceChipToken?.toLowerCase();
+  const highlightedChipId = useMemo(() => {
+    if (!firstHintToken) return null;
+    return availableChips.find((c) => c.token.toLowerCase() === firstHintToken)?.id ?? null;
+  }, [availableChips, firstHintToken]);
 
   return (
     <div className="quiz-block">
@@ -393,19 +457,30 @@ export function SentenceBuilderRenderer({
           <span className="quiz-placeholder-text">Kalimat akan tersusun di sini...</span>
         ) : (
           <div className="chip-wrap-row">
-            {slots.map((token, idx) => (
-              <button
-                key={`${idx}_${token}`}
-                type="button"
-                disabled={isAnswerChecked}
-                className="sentence-chip is-placed"
-                onClick={() => onRemoveSlot(idx)}
-                data-testid={`sentence_slot_${idx}`}
-              >
-                <span>{token}</span>
-                {!isAnswerChecked && <span className="chip-remove-mark">✕</span>}
-              </button>
-            ))}
+            {slots.map((token, idx) => {
+              const isPartialRight = partialCorrectSet.has(idx);
+              return (
+                <button
+                  key={`${idx}_${token}`}
+                  type="button"
+                  disabled={isAnswerChecked}
+                  className={`sentence-chip is-placed ${
+                    isPartialRight ? 'is-skill-partial-ok' : ''
+                  }`}
+                  onClick={() => onRemoveSlot(idx)}
+                  data-testid={`sentence_slot_${idx}`}
+                >
+                  <span>{token}</span>
+                  {isPartialRight && (
+                    <span className="skill-partial-tag">
+                      <CheckmarkIcon size={11} />
+                      <span>Tepat</span>
+                    </span>
+                  )}
+                  {!isAnswerChecked && <span className="chip-remove-mark">✕</span>}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -413,24 +488,32 @@ export function SentenceBuilderRenderer({
       <div className="sentence-pool-card">
         <span className="quiz-surface-kicker">KEPINGAN KATA TERSEDIA:</span>
         <div className="chip-wrap-row" style={{ marginTop: '8px' }}>
-          {availableChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              draggable={!isAnswerChecked}
-              disabled={isAnswerChecked}
-              onDragStart={(e) => {
-                e.dataTransfer.setData('application/x-chip-id', String(chip.id));
-                e.dataTransfer.setData('text/plain', chip.token);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              className="sentence-chip is-available"
-              onClick={() => onPickChip(chip.id, chip.token)}
-              data-testid={`sentence_chip_${chip.id}`}
-            >
-              {chip.token}
-            </button>
-          ))}
+          {availableChips.map((chip) => {
+            const isHighlighted = highlightedChipId === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                draggable={!isAnswerChecked}
+                disabled={isAnswerChecked}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('application/x-chip-id', String(chip.id));
+                  e.dataTransfer.setData('text/plain', chip.token);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                className={`sentence-chip is-available ${
+                  isHighlighted ? 'is-skill-highlighted' : ''
+                }`}
+                onClick={() => onPickChip(chip.id, chip.token)}
+                data-testid={`sentence_chip_${chip.id}`}
+              >
+                <span>{chip.token}</span>
+                {isHighlighted && (
+                  <span className="state-tag state-tag--selected">Pembuka</span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -452,6 +535,7 @@ export function ListenAndTypeRenderer({
   typedAnswer,
   clueStep,
   isAnswerChecked,
+  skillEffect,
   onTypedChange,
   onAdvanceClue,
   onSpeak,
@@ -461,11 +545,13 @@ export function ListenAndTypeRenderer({
   typedAnswer: string;
   clueStep: number;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onTypedChange: (value: string) => void;
   onAdvanceClue: () => void;
   onSpeak: (word: string) => void;
   onSubmitEnter?: () => void;
 }) {
+  void skillEffect;
   return (
     <div className="quiz-block quiz-block--centered">
       <button
@@ -513,12 +599,14 @@ export function PictureTapRenderer({
   selectedOption,
   isAnswerChecked,
   isAnswerCorrect,
+  skillEffect,
   onSelectOption,
 }: {
   question: Question;
   selectedOption: string | null;
   isAnswerChecked: boolean;
   isAnswerCorrect: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onSelectOption: (label: string) => void;
 }) {
   const options: PictureOption[] = question.pictureOptions ?? [
@@ -527,16 +615,23 @@ export function PictureTapRenderer({
     { id: 'opt_tent', vectorIconKey: 'tent', label: 'Explorer Camp Tent' },
     { id: 'opt_map', vectorIconKey: 'map', label: 'Surveyor Route Map' },
   ];
+  const eliminatedSet = useMemo(
+    () => new Set(skillEffect?.eliminatedOptions ?? []),
+    [skillEffect?.eliminatedOptions]
+  );
 
   return (
     <div className="picture-tap-grid">
       {options.map((opt, idx) => {
         const isSelected = selectedOption === opt.label;
         const isRight = opt.label === question.correctAnswer;
+        const isEliminated = !isAnswerChecked && eliminatedSet.has(opt.label);
         let stateClass = '';
         if (isAnswerChecked) {
           if (isRight) stateClass = 'is-correct';
           else if (isSelected && !isAnswerCorrect) stateClass = 'is-wrong';
+        } else if (isEliminated) {
+          stateClass = 'is-skill-eliminated';
         } else if (isSelected) {
           stateClass = 'is-selected';
         }
@@ -544,7 +639,7 @@ export function PictureTapRenderer({
           <button
             key={opt.id}
             type="button"
-            disabled={isAnswerChecked}
+            disabled={isAnswerChecked || isEliminated}
             className={`picture-tap-card ${stateClass}`}
             onClick={() => onSelectOption(opt.label)}
             data-testid={`picture_option_${idx}`}
@@ -553,6 +648,9 @@ export function PictureTapRenderer({
               {renderPictureTapIcon(opt.vectorIconKey, 34)}
             </span>
             <span className="picture-tap-label">{opt.label}</span>
+            {isEliminated && (
+              <span className="state-tag state-tag--wrong">Dieliminasi</span>
+            )}
             {isAnswerChecked && isRight && (
               <span className="state-tag state-tag--correct">
                 <CheckmarkIcon size={12} /> Benar
@@ -563,7 +661,7 @@ export function PictureTapRenderer({
                 <CrossIcon size={12} /> Salah
               </span>
             )}
-            {!isAnswerChecked && isSelected && (
+            {!isAnswerChecked && !isEliminated && isSelected && (
               <span className="state-tag state-tag--selected">
                 <CheckmarkIcon size={12} /> Dipilih
               </span>
@@ -583,6 +681,7 @@ export function CategorySortRenderer({
   assignments,
   selectedWord,
   isAnswerChecked,
+  skillEffect,
   onSelectWord,
   onAssignWord,
   onUnassignWord,
@@ -591,10 +690,12 @@ export function CategorySortRenderer({
   assignments: Record<string, string>;
   selectedWord: string | null;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onSelectWord: (word: string) => void;
   onAssignWord: (word: string, bucket: string) => void;
   onUnassignWord: (word: string) => void;
 }) {
+  void skillEffect;
   const [hoveredBucket, setHoveredBucket] = useState<string | null>(null);
   const buckets = question.categoryBuckets ?? {};
   const bucketNames = useMemo(() => Object.keys(buckets), [buckets]);
@@ -724,14 +825,17 @@ export function MemoryFlipRenderer({
   flippedIndices,
   matchedCards,
   isAnswerChecked,
+  skillEffect,
   onFlipCard,
 }: {
   question: Question;
   flippedIndices: number[];
   matchedCards: string[];
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onFlipCard: (cardIndex: number, cardText: string, pairs: Record<string, string>) => void;
 }) {
+  void skillEffect;
   const pairs = question.matchingPairs ?? {};
   const allCards = useMemo(
     () =>
@@ -782,14 +886,17 @@ export function TrueFalseRenderer({
   selectedTrueFalse,
   isAnswerChecked,
   isAnswerCorrect,
+  skillEffect,
   onSelectTrueFalse,
 }: {
   question: Question;
   selectedTrueFalse: boolean | null;
   isAnswerChecked: boolean;
   isAnswerCorrect: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onSelectTrueFalse: (value: boolean) => void;
 }) {
+  void skillEffect;
   const renderChoice = (val: boolean, label: string, testId: string) => {
     const isSelected = selectedTrueFalse === val;
     const isRight = question.isStatementTrue === val;
@@ -837,12 +944,14 @@ export function WordHuntRenderer({
   question,
   selectedCoords,
   isAnswerChecked,
+  skillEffect,
   onToggleCoord,
   onClearCoords,
 }: {
   question: Question;
   selectedCoords: Array<[number, number]>;
   isAnswerChecked: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onToggleCoord: (row: number, col: number) => void;
   onClearCoords: () => void;
 }) {
@@ -857,6 +966,26 @@ export function WordHuntRenderer({
   const currentSpelled = selectedCoords
     .map(([r, c]) => grid[r]?.[c] ?? '')
     .join('');
+
+  const [pulseActive, setPulseActive] = useState(false);
+  const pulseCoord = skillEffect?.wordHuntPulseCoord;
+  useEffect(() => {
+    if (!pulseCoord) {
+      setPulseActive(false);
+      return undefined;
+    }
+    setPulseActive(true);
+    const id = window.setTimeout(() => setPulseActive(false), 2000);
+    return () => window.clearTimeout(id);
+  }, [pulseCoord]);
+
+  const sieveKeepSet = useMemo(
+    () =>
+      skillEffect?.wordHuntSieveKeepCoords
+        ? new Set(skillEffect.wordHuntSieveKeepCoords)
+        : null,
+    [skillEffect?.wordHuntSieveKeepCoords]
+  );
 
   return (
     <div className="quiz-block quiz-block--centered">
@@ -879,12 +1008,17 @@ export function WordHuntRenderer({
         {grid.map((rowList, r) =>
           rowList.map((char, c) => {
             const isSelected = selectedCoords.some(([sr, sc]) => sr === r && sc === c);
+            const isPulsed =
+              pulseActive && pulseCoord && pulseCoord[0] === r && pulseCoord[1] === c;
+            const isSievedOut = sieveKeepSet !== null && !sieveKeepSet.has(`${r}_${c}`);
             return (
               <button
                 key={`${r}_${c}`}
                 type="button"
                 disabled={isAnswerChecked}
-                className={`word-hunt-tile ${isSelected ? 'is-selected' : ''}`}
+                className={`word-hunt-tile ${isSelected ? 'is-selected' : ''} ${
+                  isPulsed ? 'is-skill-pulsed' : ''
+                } ${isSievedOut ? 'is-skill-sieved' : ''}`}
                 onClick={() => onToggleCoord(r, c)}
                 data-testid={`grid_tile_${r}_${c}`}
                 aria-pressed={isSelected}
@@ -907,12 +1041,14 @@ export function ImageVocabularyRenderer({
   selectedOption,
   isAnswerChecked,
   isAnswerCorrect,
+  skillEffect,
   onOptionSelected,
 }: {
   question: Question;
   selectedOption: string | null;
   isAnswerChecked: boolean;
   isAnswerCorrect: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onOptionSelected: (opt: string) => void;
 }) {
   return (
@@ -930,6 +1066,7 @@ export function ImageVocabularyRenderer({
         selectedOption={selectedOption}
         isAnswerChecked={isAnswerChecked}
         isAnswerCorrect={isAnswerCorrect}
+        skillEffect={skillEffect}
         onOptionSelected={onOptionSelected}
       />
     </div>
@@ -941,23 +1078,33 @@ export function SentenceCompletionRenderer({
   selectedOption,
   isAnswerChecked,
   isAnswerCorrect,
+  skillEffect,
   onOptionSelected,
 }: {
   question: Question;
   selectedOption: string | null;
   isAnswerChecked: boolean;
   isAnswerCorrect: boolean;
+  skillEffect?: ActiveQuestionSkillEffect | null;
   onOptionSelected: (opt: string) => void;
 }) {
+  const eliminatedSet = useMemo(
+    () => new Set(skillEffect?.eliminatedOptions ?? []),
+    [skillEffect?.eliminatedOptions]
+  );
+
   return (
     <div className="quiz-options-list">
       {question.options.map((opt, idx) => {
         const isSelected = selectedOption === opt;
         const isRight = opt === question.correctAnswer;
+        const isEliminated = !isAnswerChecked && eliminatedSet.has(opt);
         let stateClass = '';
         if (isAnswerChecked) {
           if (isRight) stateClass = 'is-correct';
           else if (isSelected && !isAnswerCorrect) stateClass = 'is-wrong';
+        } else if (isEliminated) {
+          stateClass = 'is-skill-eliminated';
         } else if (isSelected) {
           stateClass = 'is-selected';
         }
@@ -965,7 +1112,7 @@ export function SentenceCompletionRenderer({
           <button
             key={opt}
             type="button"
-            disabled={isAnswerChecked}
+            disabled={isAnswerChecked || isEliminated}
             className={`quiz-option-btn ${stateClass}`}
             onClick={() => onOptionSelected(opt)}
             data-testid={`quiz_option_${idx}`}
@@ -974,7 +1121,10 @@ export function SentenceCompletionRenderer({
               {String.fromCharCode(65 + idx)}
             </span>
             <span className="quiz-option-label">{opt}</span>
-            {!isAnswerChecked && isSelected && (
+            {isEliminated && (
+              <span className="state-tag state-tag--wrong">Dieliminasi</span>
+            )}
+            {!isAnswerChecked && !isEliminated && isSelected && (
               <span className="state-tag state-tag--selected">
                 <CheckmarkIcon size={12} /> Dipilih
               </span>

@@ -146,15 +146,161 @@ export function getDocumentTitleForRoute(route: AppRoute): string {
   }
 }
 
+const SCROLL_STORAGE_KEY = 'we_history_scroll_positions_v1';
+const scrollPositionMap = new Map<string, number>();
+let scrollKeySeq = 0;
+let currentScrollKey: string | null = null;
+let lastNavigationMode: 'push' | 'replace' | 'pop' = 'replace';
+let isScrollMapHydrated = false;
+
+function hydrateScrollMap(): void {
+  if (isScrollMapHydrated || typeof window === 'undefined') return;
+  isScrollMapHydrated = true;
+  try {
+    const raw = window.sessionStorage.getItem(SCROLL_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    if (parsed && typeof parsed === 'object') {
+      Object.entries(parsed).forEach(([k, v]) => {
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          scrollPositionMap.set(k, v);
+        }
+      });
+    }
+  } catch {
+    // Ignore sessionStorage read failures
+  }
+}
+
+function persistScrollMap(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const entries = Array.from(scrollPositionMap.entries()).slice(-50);
+    const obj: Record<string, number> = {};
+    entries.forEach(([k, v]) => {
+      obj[k] = v;
+    });
+    window.sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore sessionStorage write failures
+  }
+}
+
+function nextScrollKey(): string {
+  scrollKeySeq += 1;
+  return `sk_${Date.now().toString(36)}_${scrollKeySeq}`;
+}
+
+function getOrAssignCurrentScrollKey(): string {
+  hydrateScrollMap();
+  if (typeof window === 'undefined') return 'sk_ssr';
+  const existing = (window.history.state as { __scrollKey?: unknown } | null)?.__scrollKey;
+  if (typeof existing === 'string' && existing) {
+    currentScrollKey = existing;
+    return existing;
+  }
+  const key = currentScrollKey ?? nextScrollKey();
+  currentScrollKey = key;
+  try {
+    const baseState =
+      window.history.state && typeof window.history.state === 'object'
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    window.history.replaceState({ ...baseState, __scrollKey: key }, '', window.location.href);
+  } catch {
+    // Ignore restricted history API
+  }
+  return key;
+}
+
+export function saveCurrentHistoryScroll(): void {
+  if (typeof window === 'undefined') return;
+  const key = getOrAssignCurrentScrollKey();
+  scrollPositionMap.set(key, Math.max(0, window.scrollY || window.pageYOffset || 0));
+  persistScrollMap();
+}
+
+export function getSavedScrollForCurrentEntry(): number {
+  if (typeof window === 'undefined') return 0;
+  const key = getOrAssignCurrentScrollKey();
+  return scrollPositionMap.get(key) ?? 0;
+}
+
+export function consumeLastNavigationMode(): 'push' | 'replace' | 'pop' {
+  const mode = lastNavigationMode;
+  lastNavigationMode = 'replace';
+  return mode;
+}
+
+export function initHistoryScrollManager(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  hydrateScrollMap();
+  if ('scrollRestoration' in window.history) {
+    window.history.scrollRestoration = 'manual';
+  }
+  getOrAssignCurrentScrollKey();
+
+  let persistTimer: number | null = null;
+  const handleScroll = () => {
+    const key = currentScrollKey ?? getOrAssignCurrentScrollKey();
+    scrollPositionMap.set(key, Math.max(0, window.scrollY || window.pageYOffset || 0));
+    if (persistTimer === null) {
+      persistTimer = window.setTimeout(() => {
+        persistTimer = null;
+        persistScrollMap();
+      }, 150);
+    }
+  };
+
+  const handlePopState = () => {
+    const key = (window.history.state as { __scrollKey?: unknown } | null)?.__scrollKey;
+    currentScrollKey = typeof key === 'string' && key ? key : getOrAssignCurrentScrollKey();
+    lastNavigationMode = 'pop';
+  };
+
+  const handlePageHide = () => {
+    saveCurrentHistoryScroll();
+  };
+
+  window.addEventListener('scroll', handleScroll, { passive: true });
+  window.addEventListener('popstate', handlePopState, true);
+  window.addEventListener('pagehide', handlePageHide);
+
+  return () => {
+    if (persistTimer !== null) {
+      window.clearTimeout(persistTimer);
+    }
+    window.removeEventListener('scroll', handleScroll);
+    window.removeEventListener('popstate', handlePopState, true);
+    window.removeEventListener('pagehide', handlePageHide);
+  };
+}
+
 export function navigateBrowserUrl(url: string, replace = false): void {
   if (typeof window === 'undefined') return;
   const current = `${window.location.pathname}${window.location.search}`;
   if (current === url) return;
+  const prevPathname = normalizePathname(window.location.pathname);
+  const nextPathname = normalizePathname(url.split('?')[0]?.split('#')[0] || '/');
   try {
     if (replace) {
-      window.history.replaceState(null, '', url);
+      const key = getOrAssignCurrentScrollKey();
+      const baseState =
+        window.history.state && typeof window.history.state === 'object'
+          ? (window.history.state as Record<string, unknown>)
+          : {};
+      if (nextPathname !== prevPathname) {
+        lastNavigationMode = 'replace';
+      }
+      window.history.replaceState({ ...baseState, __scrollKey: key }, '', url);
     } else {
-      window.history.pushState(null, '', url);
+      if (nextPathname !== prevPathname) {
+        saveCurrentHistoryScroll();
+      }
+      const nextKey = nextScrollKey();
+      currentScrollKey = nextKey;
+      lastNavigationMode = 'push';
+      window.history.pushState({ __scrollKey: nextKey }, '', url);
     }
   } catch {
     // Graceful fallback if history API is restricted

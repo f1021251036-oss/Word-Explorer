@@ -30,6 +30,9 @@ import {
   ZoomOutIcon,
 } from './ExpeditionIcons';
 
+import mapArtworkWebp from '../assets/peta_petualangan_portrait.webp';
+import mapArtworkJpg from '../assets/peta_petualangan_portrait.jpg';
+
 interface IsometricWorldMapProps {
   levels: LevelInfo[];
   activeCompanionId: string;
@@ -43,6 +46,11 @@ interface IsometricWorldMapProps {
 
 const MAP_ASPECT_RATIO = NATIVE_MAP_WIDTH / NATIVE_MAP_HEIGHT;
 
+function withRetryQuery(url: string, nonce: number): string {
+  if (nonce === 0 || url.startsWith('data:')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}retry=${nonce}`;
+}
+
 export function IsometricWorldMap({
   levels,
   activeCompanionId,
@@ -54,16 +62,27 @@ export function IsometricWorldMap({
   completedCount,
 }: IsometricWorldMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const mapImgRef = useRef<HTMLImageElement>(null);
   const [viewport, setViewport] = useState({ width: 390, height: 680 });
+  const [hasMeasuredViewport, setHasMeasuredViewport] = useState(false);
   const [scale, setScale] = useState(1.0);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [isZooming, setIsZooming] = useState(false);
+  const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [retryNonce, setRetryNonce] = useState(0);
   const [showLegend, setShowLegend] = useState(false);
   const [lockedAlert, setLockedAlert] = useState<string | null>(null);
 
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const lastDragPoint = useRef<{ x: number; y: number } | null>(null);
   const lastPinchDist = useRef<number | null>(null);
+  const zoomTimerRef = useRef<number | null>(null);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const hasCenteredCameraRef = useRef(false);
+  const centeredLevelIdRef = useRef<string | null>(null);
+  const centeredDesktopModeRef = useRef<boolean | null>(null);
 
   const activeLevel = useMemo(() => {
     const available = levels.filter((lvl) => lvl.status === 'AVAILABLE');
@@ -73,6 +92,7 @@ export function IsometricWorldMap({
     return levels[0];
   }, [levels]);
 
+  const activeLevelId = activeLevel?.id ?? null;
   const activeStageNumber = activeLevel?.stageNumber ?? 1;
 
   const companionEmoji = useMemo(
@@ -88,7 +108,13 @@ export function IsometricWorldMap({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setViewport({ width: rect.width, height: rect.height });
+        setHasMeasuredViewport(true);
+        setViewport((prev) => {
+          if (Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1) {
+            return prev;
+          }
+          return { width: rect.width, height: rect.height };
+        });
       }
     };
 
@@ -110,6 +136,49 @@ export function IsometricWorldMap({
     const h = w / MAP_ASPECT_RATIO;
     return { width: w, height: h };
   }, [viewport]);
+
+  // Clamp maximum zoom so the rasterized bitmap stays within mobile/tablet GPU texture limits (<= 3840px)
+  const maxScale = useMemo(() => {
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 3) : 1;
+    const longestSide = Math.max(fittedSize.width, fittedSize.height, 1);
+    const maxGpuDimension = 3840;
+    const safeScale = maxGpuDimension / (longestSide * dpr);
+    return Math.max(1.0, Math.min(2.6, safeScale));
+  }, [fittedSize.height, fittedSize.width]);
+
+  const triggerZoomInteracting = useCallback(() => {
+    setIsZooming(true);
+    if (zoomTimerRef.current !== null) {
+      window.clearTimeout(zoomTimerRef.current);
+    }
+    zoomTimerRef.current = window.setTimeout(() => {
+      setIsZooming(false);
+      zoomTimerRef.current = null;
+    }, 180);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (zoomTimerRef.current !== null) {
+        window.clearTimeout(zoomTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const img = mapImgRef.current;
+    if (!img || !img.complete) return;
+    if (img.naturalWidth > 0) {
+      setImageStatus('loaded');
+    } else {
+      setImageStatus('error');
+    }
+  }, [retryNonce]);
+
+  const handleRetryImage = useCallback(() => {
+    setImageStatus('loading');
+    setRetryNonce((prev) => prev + 1);
+  }, []);
 
   const clampPan = useCallback(
     (rawX: number, rawY: number, currentScale: number) => {
@@ -136,7 +205,8 @@ export function IsometricWorldMap({
 
   const focusMapCoord = useCallback(
     (mapX: number, mapY: number, targetScale: number) => {
-      const clampedScale = Math.min(Math.max(targetScale, 1), 3);
+      triggerZoomInteracting();
+      const clampedScale = Math.min(Math.max(targetScale, 1), maxScale);
       const normX = (mapX / NATIVE_MAP_WIDTH) * fittedSize.width;
       const normY = (mapY / NATIVE_MAP_HEIGHT) * fittedSize.height;
       const targetX = viewport.width / 2 - normX * clampedScale;
@@ -144,20 +214,48 @@ export function IsometricWorldMap({
       setScale(clampedScale);
       setOffset(clampPan(targetX, targetY, clampedScale));
     },
-    [clampPan, fittedSize, viewport]
+    [clampPan, fittedSize, maxScale, triggerZoomInteracting, viewport]
   );
 
-  // Center active level cleanly on open & resize
+  // Center active level cleanly on first valid measure, active level change, or desktop breakpoint switch;
+  // on minor/height-only resizes (e.g., mobile browser toolbar), keep user zoom/pan and only clamp bounds.
   useEffect(() => {
-    if (!activeLevel) return;
-    const baseScale = viewport.width >= 1024 ? 1.25 : 1.0;
-    const normX = (activeLevel.posX / NATIVE_MAP_WIDTH) * fittedSize.width;
-    const normY = (activeLevel.posY / NATIVE_MAP_HEIGHT) * fittedSize.height;
-    const cx = viewport.width / 2 - normX * baseScale;
-    const cy = viewport.height * 0.68 - normY * baseScale;
-    setScale(baseScale);
-    setOffset(clampPan(cx, cy, baseScale));
-  }, [activeLevel, clampPan, fittedSize.width, fittedSize.height, viewport.width, viewport.height]);
+    if (!hasMeasuredViewport || !activeLevel || !activeLevelId) return;
+    const isDesktopMode = viewport.width >= 1024;
+    const shouldRecenter =
+      !hasCenteredCameraRef.current ||
+      centeredLevelIdRef.current !== activeLevelId ||
+      centeredDesktopModeRef.current !== isDesktopMode;
+
+    if (shouldRecenter) {
+      hasCenteredCameraRef.current = true;
+      centeredLevelIdRef.current = activeLevelId;
+      centeredDesktopModeRef.current = isDesktopMode;
+      const baseScale = Math.min(isDesktopMode ? 1.25 : 1.0, maxScale);
+      const normX = (activeLevel.posX / NATIVE_MAP_WIDTH) * fittedSize.width;
+      const normY = (activeLevel.posY / NATIVE_MAP_HEIGHT) * fittedSize.height;
+      const cx = viewport.width / 2 - normX * baseScale;
+      const cy = viewport.height * 0.68 - normY * baseScale;
+      setScale(baseScale);
+      setOffset(clampPan(cx, cy, baseScale));
+    } else {
+      const clampedScale = Math.min(Math.max(scaleRef.current, 1), maxScale);
+      if (clampedScale !== scaleRef.current) {
+        setScale(clampedScale);
+      }
+      setOffset((prev) => clampPan(prev.x, prev.y, clampedScale));
+    }
+  }, [
+    activeLevel,
+    activeLevelId,
+    clampPan,
+    fittedSize.height,
+    fittedSize.width,
+    hasMeasuredViewport,
+    maxScale,
+    viewport.height,
+    viewport.width,
+  ]);
 
   useEffect(() => {
     if (!lockedAlert) return;
@@ -167,8 +265,9 @@ export function IsometricWorldMap({
 
   const applyZoom = useCallback(
     (factor: number, anchorX = viewport.width / 2, anchorY = viewport.height / 2) => {
+      triggerZoomInteracting();
       setScale((prevScale) => {
-        const nextScale = Math.min(Math.max(prevScale * factor, 1), 3);
+        const nextScale = Math.min(Math.max(prevScale * factor, 1), maxScale);
         const ratio = nextScale / prevScale;
         setOffset((prevOffset) => {
           const nextX = anchorX - (anchorX - prevOffset.x) * ratio;
@@ -178,7 +277,7 @@ export function IsometricWorldMap({
         return nextScale;
       });
     },
-    [clampPan, viewport.height, viewport.width]
+    [clampPan, maxScale, triggerZoomInteracting, viewport.height, viewport.width]
   );
 
   const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
@@ -316,30 +415,46 @@ export function IsometricWorldMap({
         </div>
 
         <div className="map-stats-pill" aria-label={`Total bintang ${totalStars}, selesai ${completedCount} dari 50 level`}>
-          <span>⭐ {totalStars}</span>
-          <span>🏆 {completedCount}/50</span>
+          <span className="map-stats-item">
+            <StarIcon size={15} filled className="map-stats-star-icon" />
+            <span>{totalStars}</span>
+          </span>
+          <span className="map-stats-item">🏆 {completedCount}/50</span>
         </div>
       </div>
 
       {/* Scaled Map Canvas preserving 9:16 illustration geometry */}
       <div
-        className="map-transform-layer"
+        className={`map-transform-layer ${isDragging || isZooming ? 'is-interacting' : ''}`}
         style={{
           width: `${fittedSize.width}px`,
           height: `${fittedSize.height}px`,
           transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
         }}
       >
-        <img
-          src="/assets/peta_petualangan_portrait.jpg"
-          alt="Ilustrasi Peta Pulau Petualangan Word Explorer"
-          className="map-artwork-img"
-          width={NATIVE_MAP_WIDTH}
-          height={NATIVE_MAP_HEIGHT}
-          decoding="async"
-          {...({ fetchpriority: 'high' } as Record<string, string>)}
-          draggable={false}
-        />
+        {imageStatus === 'loading' && (
+          <div className="map-artwork-skeleton" aria-hidden="true" />
+        )}
+        {imageStatus === 'error' && (
+          <div className="map-artwork-fallback-bg" aria-hidden="true" />
+        )}
+        <picture key={retryNonce} className="map-artwork-picture">
+          <source srcSet={withRetryQuery(mapArtworkWebp, retryNonce)} type="image/webp" />
+          <img
+            ref={mapImgRef}
+            src={withRetryQuery(mapArtworkJpg, retryNonce)}
+            alt="Ilustrasi Peta Pulau Petualangan Word Explorer"
+            className={`map-artwork-img ${imageStatus === 'error' ? 'is-error' : ''}`}
+            width={NATIVE_MAP_WIDTH}
+            height={NATIVE_MAP_HEIGHT}
+            loading="eager"
+            decoding="async"
+            {...({ fetchpriority: 'high' } as Record<string, string>)}
+            draggable={false}
+            onLoad={() => setImageStatus('loaded')}
+            onError={() => setImageStatus('error')}
+          />
+        </picture>
 
         {/* SVG Trail connecting all 50 calibrated nodes */}
         <svg
@@ -496,6 +611,26 @@ export function IsometricWorldMap({
         )}
       </div>
 
+      {/* Non-blocking Image Load Fallback Banner */}
+      {imageStatus === 'error' && (
+        <div
+          className="map-image-error-banner"
+          role="status"
+          aria-live="polite"
+          data-testid="map_image_error_banner"
+        >
+          <span className="map-image-error-text">Gambar peta gagal dimuat</span>
+          <button
+            type="button"
+            className="btn btn--primary map-image-retry-btn"
+            data-testid="retry_map_image_button"
+            onClick={handleRetryImage}
+          >
+            Coba lagi
+          </button>
+        </div>
+      )}
+
       {/* Locked Toast Alert */}
       {lockedAlert && (
         <div
@@ -511,13 +646,13 @@ export function IsometricWorldMap({
             alignItems: 'center',
             gap: '8px',
             padding: '10px 16px',
-            borderRadius: '12px',
-            background: 'var(--color-bg)',
-            color: 'var(--color-text-on-dark)',
-            border: '1.5px solid var(--color-border-strong-on-dark)',
+            borderRadius: 'var(--radius-md)',
+            background: 'var(--color-surface)',
+            color: 'var(--color-on-secondary)',
+            border: '2px solid var(--color-secondary-border)',
             fontSize: '0.84rem',
             fontWeight: 700,
-            boxShadow: 'var(--shadow-elevated)',
+            boxShadow: 'var(--shadow-hard)',
           }}
         >
           <LockIcon size={16} />

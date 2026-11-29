@@ -1,0 +1,265 @@
+==================== MASTER BRIEF (READ THIS FIRST, COMPLETELY) ====================
+
+WHAT THIS DOCUMENT IS
+ONE instruction document with TWO sections for the same existing English-learning app (adventure theme, Indonesian interface, runs as a website). You work on ONE section at a time, in order, and wait for my approval at every [STOP].
+
+SECTION 1: Fix the adventure map image that does not appear on phones and tablets
+SECTION 2: Add 5 fixed stories to the LORE section (one per map)
+
+GLOBAL RULES (ALWAYS APPLY)
+G1. Do not start the next section until I write "Section X approved. Start SECTION Y, Step 1 only." [STOP] means: end your reply, write no code for the next step, and wait. Never assume approval.
+G2. This is a fix and an addition, NOT a rewrite. Edit existing files; keep file names, exported names, function names, and data field names. Create new files only when a step needs them.
+G3. READ BEFORE YOU EDIT. Open every file you will change plus the files it imports and the files that import it. Never edit from assumptions. Never invent file contents, paths, or package names. Tell me which files you will touch before changing them.
+G4. Never change scoring (XP, streak, stars), level unlocking rules, progress saving, login, routing, sound logic, quiz content, the Lexicon data, or the colors file (colors.css). Use the existing design tokens (colors.css aliases) and shared components for any new UI.
+G5. Complete, working code only. No placeholders, no TODOs. After editing, check every import, route, prop, CSS class, token, and data field you touched.
+G6. No new dependencies unless truly necessary (list and justify). No copyrighted assets. No secrets in frontend code.
+G7. Mobile-first. Everything works from 320px to 1920px, touch and mouse and keyboard, with no horizontal overflow, text at least 16px, contrast AA, tap targets at least 44px, and prefers-reduced-motion respected.
+G8. If something is ambiguous or you cannot see a file, ask ONE clear question and stop. If a reply is too long, split it ("Part 1 of N, say 'continue'"). Never silently cut code.
+G9. Write explanations to me in Indonesian. Keep code and variable names in English. Learner-facing text stays as given.
+G10. QUALITY GATE at the end of every step that changes code: if you can run commands, run the build, linter, and type check and fix every error and warning you caused; if you cannot, trace the code paths manually and list what you verified. Verify: the app starts, the map opens, a full level of 10 questions completes, XP, streak, stars, and progress still save, and there are no new console errors. Report honestly what you verified and what you could NOT verify.
+G11. End EVERY reply with: "PROGRESS: Section [n], Step [n] done. Waiting for: [what I need to approve]. Next: [next step]."
+G12. Show only changed code (diffs or snippets) unless a new file is created. For every changed file, say in one or two sentences what changed and confirm logic is untouched.
+
+START NOW: Begin SECTION 1, Step 1 only. Then stop and wait.
+
+
+==================== SECTION 1: FIX THE MAP IMAGE ON PHONES AND TABLETS ====================
+
+PROBLEM
+On a laptop or PC the adventure map artwork shows correctly. On phones and tablets (Android and iPhone browsers, also when the page is opened from the AI Studio preview or the published URL) the map image does not appear: the level nodes, trail, and overlays show, but the picture behind them is missing, blank, or broken.
+
+LIKELY CAUSES TO CHECK (check ALL, do not guess which one it is)
+C1. The image is too big for mobile browsers: very large pixel dimensions (mobile browsers can fail to draw images or canvases above roughly 4096 x 4096, and some above 16 million pixels or about 5 MB decoded memory limits), or a very large file size that times out on mobile networks.
+C2. The image uses a format that some devices do not support (AVIF, or WebP on older iOS) with no fallback.
+C3. The image is a CSS background-image on an element with transform, will-change, scale, filter, or position: fixed / background-attachment: fixed, which mobile browsers handle differently and can drop when the layer gets too big.
+C4. The image is drawn on a <canvas> with a canvas size above the mobile limit, or the canvas is created before the container has a size.
+C5. The map container has zero height on mobile (height: 100vh versus dvh, a parent with no height, aspect-ratio missing, absolute positioning without a sized parent, or min-height: 0 in a flex layout).
+C6. The image path is wrong in the production build or on the published URL (a relative path like ./map.jpg versus the app's base path, a file that exists only in the dev server, or a file outside the build output). Also check upper/lower case in file names (case-sensitive servers).
+C7. The image is loaded from an external URL that is blocked on mobile (hotlink protection, CORS, mixed content, or a Content-Security-Policy img-src that does not include it).
+C8. Lazy loading (loading="lazy", IntersectionObserver) never triggers inside a transformed, scrollable, or zoomable container, so the image never loads.
+C9. A service worker or cache is serving an old or broken response for the image on phones.
+C10. A z-index, overlay, or opacity problem hides the image on small screens (for example a solid overlay or a media query that sets the map layer to display: none or opacity: 0 on mobile).
+C11. The zoom and pan code scales the image beyond the mobile texture limit, so the browser stops drawing it at the current zoom level.
+C12. JavaScript that waits for a desktop-only event (mouse, wheel, hover) before showing the map.
+
+PROCESS
+Step 1: Find the map component, the image file(s) (path, format, pixel size, and file size in MB), and how the image is drawn (img, CSS background, canvas, SVG, or tiles). Check C1 to C12 one by one and report for each: found, not found, or could not verify, with the file and line as evidence. If you can run the build, check that the image appears in the build output at the path the code uses. Give the single most likely root cause and the fix plan. Change no code. [STOP]
+
+Step 2: Implement the fix at the ROOT CAUSE (see the fix rules below) and run the QUALITY GATE. [STOP]
+
+Step 3: Verify the result (see the verification list) and run the QUALITY GATE. [STOP so I can test on my phone]
+
+FIX RULES (APPLY WHAT THE ROOT CAUSE REQUIRES)
+F1. Image pipeline: the map artwork used on mobile must be at most 2048 px on its longest side and under about 1.5 MB. If the source is larger, create resized copies (a 1024 px, a 2048 px, and optionally a larger desktop version) while keeping the same aspect ratio. Provide WebP with a JPEG fallback using <picture> (or image-set), never AVIF-only. Keep the original file untouched in the repository.
+F2. If the artwork must be larger than 2048 px to stay sharp when zoomed, split it into tiles (for example a 2 x 2 or 3 x 3 grid, each tile at most 2048 px, no gaps or seams, overlapping by 1 px if needed) and draw them in one sized container.
+F3. Drawing: use a normal <img> (or <picture>) element with explicit width, height, and aspect-ratio, object-fit set, decoding="async", and loading="eager" (never lazy) for the main map. Do not use background-attachment: fixed. If the map is zoomed or panned with transform, apply the transform to a wrapper that holds the image, set will-change: transform only while the user is dragging or zooming, and clamp the zoom so the rendered texture never exceeds the mobile limit.
+F4. Container: give the map container an explicit size that works on mobile: use dvh (with a vh fallback) or aspect-ratio, and make sure every parent in the chain has a height. Level nodes, the trail, and overlays are positioned in PERCENTAGES relative to the map image, so they stay aligned at every size. Do not change the node order, the unlock rules, or the level positions' meaning.
+F5. Paths: import or reference the image in the way the build tool expects so it is copied to the build output with a hashed or stable name, and works on the published URL and under any base path. Fix any case mismatch in file names.
+F6. Never rely on an external image URL for the map. If one exists, download and include the file in the project (only if it is my own or free to use; otherwise tell me).
+F7. Fallback: if the image fails to load, show a solid readable background using the color tokens (--color-bg with a subtle pattern) behind the nodes, a small message "Gambar peta gagal dimuat" with a "Coba lagi" button that retries loading, and keep the nodes and PLAY button fully usable. Use the image's onError and a loading placeholder (skeleton) while it loads. Never leave a blank screen.
+F8. Service worker or cache: if one exists, make sure the map image is cached with a versioned name and the cache cannot serve a broken response. Do not cache API calls.
+F9. Do not change the map artwork's look, the node design, or the overlay design. Only make the artwork load and display reliably.
+
+VERIFICATION LIST (STEP 3)
+- Test at widths 320, 375, 412, 768, and 1024, in portrait and landscape.
+- Report the final image sizes, formats, and file sizes, and the total transferred bytes for the map screen before and after.
+- Confirm the fix works for: Android Chrome, iPhone Safari, a low-memory phone (reason about it if you cannot test), a slow network (throttled), and a hard refresh with an empty cache.
+- Confirm the map shows on the published URL, not only on localhost.
+- Confirm zoom (+ and - buttons, pinch, drag) never makes the image disappear and nodes stay aligned.
+- Confirm the fallback appears if the image file is temporarily missing (rename it to test, then restore it).
+- If you cannot run a real phone or browser, say exactly which items you could NOT verify.
+
+Show only changed code. Confirm that logic, scoring, and unlock rules are untouched.
+
+
+==================== SECTION 2: FIVE STORIES FOR THE LORE SECTION ====================
+(Start only after I write "Section 1 approved. Start SECTION 2, Step 1 only.")
+
+GOAL
+Add 5 stories to the LORE tab, one for each map. The story texts are FIXED and given below. They are original retellings of public-domain classics (The Jungle Book, Treasure Island, Androcles and the Lion, Heidi, Ali Baba and the Forty Thieves), written in simple English for junior high students (12 to 15 years old). Scenes of violence were removed on purpose. Do not restore them.
+
+STORY MAP
+1. Forest = Mowgli and the Red Flower (level A1-A2)
+2. Island = The Map of Treasure Island (level A2)
+3. Ancient Rome = Androcles and the Lion (level A2-B1)
+4. Mountain = Heidi in the Mountains (level B1)
+5. Cave = Ali Baba and the Secret Cave (level B1-B2)
+
+STRICT RULES FOR THE STORY TEXT
+- Use the story text, title, Indonesian summary, and questions below EXACTLY as written, character for character. Do NOT rewrite, shorten, "improve", paraphrase, translate again, or add new sentences. Do not change the order of paragraphs.
+- Do not edit, add, or remove any Lexicon entry. The stories are fixed; the Lexicon is the reference.
+- Region names: read the app's real map/region data and match the five stories to the regions by their existing ids and names (the Indonesian names may be "Hutan", "Pulau", "Roma Kuno", "Gunung", and "Goa"). If a region does not exist yet in the app, do not create it: still store its story in the data, mark it as "region not found", and tell me.
+
+APP BEHAVIOR TO BUILD
+1. Data: store the five stories in a data file following the existing Lore data format (reuse the existing schema; if none fits, add fields without renaming existing ones). Suggested fields: id, regionId, title, level, summaryId (Indonesian summary), paragraphs[], questions[].
+2. List and reader: show the stories in the Lore tab as cards (title, region, level badge, lock or checkmark state) that open a reader screen with the title, the paragraphs (font at least 17px, line height at least 1.6, comfortable line length), the Indonesian summary below the story, and the 2 questions at the end.
+3. Highlight Lexicon words: highlight every word in the story that exists in the EXISTING Lexicon data (match whole words only, case-insensitive; also match simple forms such as plural -s, -es, past -ed, and -ing by checking the base form against the Lexicon; never highlight a word inside another word; do not highlight words that are not in the Lexicon). Tapping a highlighted word opens a small card with the word, its Indonesian meaning, and the example and audio button if the Lexicon has them. Style the highlight with design tokens and never rely on color alone (use an underline as well). The card closes with outside tap, close button, Escape, and Android back.
+4. Listen: a "Dengar" button reads the story with the browser speech synthesis (English voice, wait for the voices to load, pause and resume buttons, stop when leaving the screen). If no voice exists, show a friendly Indonesian message. Never crash.
+5. Questions: show the 2 comprehension questions after the story as simple tap-to-answer items with instant feedback (correct = check icon and text, wrong = cross icon, the correct answer, and the sentence from the story that proves it). Do NOT award XP and do NOT change scoring or streaks for these questions (they are reading practice only).
+6. Unlocking: unlock each story with the EXISTING progress data (for example when the learner reaches or completes the story's region). Read the progress data only; do not change how progress is saved or how regions unlock. A locked story shows a lock icon, the title, and a short Indonesian hint on how to unlock it, and its text must not be readable in the page source or via the reader until unlocked. Completed (opened and finished reading) stories show a checkmark; store this flag only in the existing storage in a separate key so it never touches progress data.
+7. Use existing design tokens and shared components. Text at least 16px, contrast AA, works from 320px to desktop. Add the accent for Lore from the tokens (--accent-lore).
+
+COVERAGE REPORT (REQUIRED, NO EDITS)
+After the stories are in, produce a table: Story | Lexicon words found in the text (word list) | count | Lexicon words from that story's region that do NOT appear. If a story contains fewer than 5 Lexicon words, propose up to 3 small word substitutions (show the original sentence and the replacement sentence) for my approval. Do NOT apply any substitution without my approval.
+
+PROCESS
+Step 1: Inspect the Lore screen, data, region structure, and progress data. Report what exists, how stories will unlock, and which files you will change. Change no code. [STOP]
+Step 2: Add the story data (exactly as given below) and verify it by printing a checklist: number of stories, number of paragraphs per story, word count per story, and the number of questions. Run the QUALITY GATE. [STOP]
+Step 3: Implement the list, reader, highlighting, tap-to-define, listen button, questions, lock states, and unlocking. Run the QUALITY GATE. [STOP]
+Step 4: Produce the COVERAGE REPORT and the FINAL REPORT (what was done, files changed, assumptions, what I should test on my phone). [STOP]
+
+Show only changed code. Confirm that scoring, XP, streak, stars, unlock rules, the Lexicon, and quiz logic are untouched.
+
+
+==================== STORY TEXT (SOURCE OF TRUTH, DO NOT CHANGE) ====================
+
+---------- STORY 1 ----------
+Region: Forest | Level: A1-A2
+Title: Mowgli and the Red Flower
+Summary (Indonesian): Mowgli, anak manusia yang dibesarkan oleh serigala di hutan, belajar aturan rimba dan memakai api untuk mengusir harimau Shere Khan.
+
+Paragraph 1:
+A long time ago, a small boy got lost in a big jungle in India. His name was Mowgli. One night, a mother wolf found him in her cave. "He is so small," she said. "I will keep him." Father Wolf agreed, and Mowgli grew up with the wolf family.
+
+Paragraph 2:
+Mowgli learned many things in the jungle. Baloo, the big brown bear, taught him the rules of the forest. Bagheera, the black panther, taught him to climb trees and find water. He also showed Mowgli how to follow tracks on a trail. "Walk quietly, little brother," Bagheera said. "Look, listen, and learn."
+
+Paragraph 3:
+But there was a danger in the jungle. Shere Khan, a big and angry tiger, did not like people. "Give me the boy!" he shouted at the wolves. The wolves were afraid, but they stayed close to Mowgli. That night, Bagheera whispered, "There is only one thing a tiger fears. It is fire."
+
+Paragraph 4:
+Mowgli was brave. He ran to a village near the jungle. He took a burning branch from a fire and carried it back through the dark trees. The next day, Shere Khan came again. This time, Mowgli held the fire high above his head. The tiger saw the bright flames and ran away.
+
+Paragraph 5:
+All the animals were happy, and the jungle was quiet again. Mowgli knew that he had a home with his wolf family and his friends. Later, he visited the people in the village, but he never forgot the jungle.
+
+Question 1: Who found Mowgli in the cave?
+Options: A) A big bear  B) A mother wolf  C) A black panther
+Correct: B
+Proof sentence: "One night, a mother wolf found him in her cave."
+
+Question 2: What does a tiger fear?
+Options: A) Water  B) Fire  C) Trees
+Correct: B
+Proof sentence: "There is only one thing a tiger fears. It is fire."
+
+---------- STORY 2 ----------
+Region: Island | Level: A2
+Title: The Map of Treasure Island
+Summary (Indonesian): Jim Hawkins menemukan peta harta karun milik seorang pelaut tua, berlayar ke sebuah pulau, dan mengetahui bahwa koki kapal menyimpan rahasia.
+
+Paragraph 1:
+Jim Hawkins lived with his mother in a small inn by the sea. One stormy night, an old sailor died at the inn and left a heavy sea chest. Inside, Jim found a map. On the map there was a big red cross on an island. "It is a treasure map!" Jim said.
+
+Paragraph 2:
+Jim showed the map to Doctor Livesey and Squire Trelawney, two kind men from the town. They bought a ship called the Hispaniola and found a crew. The ship's cook was a friendly man named Long John Silver. He walked with a wooden crutch, and he had a parrot on his shoulder. Everyone liked him.
+
+Paragraph 3:
+One evening, Jim was hungry and climbed into an empty apple barrel on the deck. Suddenly, he heard voices. It was Silver and some sailors! "When we find the treasure," Silver said quietly, "we will take it all for ourselves." Jim understood the truth. Silver and his men were pirates. Quickly, Jim told the doctor, the squire, and Captain Smollett.
+
+Paragraph 4:
+When the ship reached the island, Jim followed the map through the forest. There he met a strange man named Ben Gunn, who had lived alone on the island for three years. "I found the treasure long ago," Ben said. "I moved it to my cave." Jim and his friends went to the cave and found chests full of gold coins.
+
+Paragraph 5:
+The pirates were angry, but Jim and his friends were ready and brave. They carried the treasure to the ship and sailed home. Silver escaped in a port far away, with a small bag of coins and his parrot on his shoulder. Jim never forgot the old map.
+
+Question 1: What did Jim find in the old sailor's sea chest?
+Options: A) A key  B) A map  C) A parrot
+Correct: B
+Proof sentence: "Inside, Jim found a map."
+
+Question 2: Where was Jim when he heard Silver's secret plan?
+Options: A) In an apple barrel  B) In the cave  C) In the inn
+Correct: A
+Proof sentence: "Jim was hungry and climbed into an empty apple barrel on the deck."
+
+---------- STORY 3 ----------
+Region: Ancient Rome | Level: A2-B1
+Title: Androcles and the Lion
+Summary (Indonesian): Androcles, seorang budak yang melarikan diri, menolong seekor singa di dalam gua; bertahun-tahun kemudian singa itu mengenalinya di arena Roma.
+
+Paragraph 1:
+Long ago, in the Roman Empire, there was a slave called Androcles. His master was cruel, and one day Androcles decided to escape. He ran far away from the city, across hot and dry land, until he found a cave to hide in.
+
+Paragraph 2:
+Soon he heard a loud sound outside. A huge lion came into the cave, limping and groaning. Androcles was very afraid, but the lion did not attack him. It held up its paw, and Androcles saw a long thorn in it. Slowly, he pulled the thorn out. The lion licked his hand like a friendly dog.
+
+Paragraph 3:
+From that day, the lion and the man lived together in the cave. The lion brought meat from the hills, and Androcles cooked it on a fire. They stayed together for three years.
+
+Paragraph 4:
+But one day, Roman soldiers found Androcles and took him back to Rome. The law was hard: a runaway slave had to face a wild animal in the arena. On the day of the show, thousands of people filled the great stone building. The gate opened, and a hungry lion ran out.
+
+Paragraph 5:
+Androcles stood still, but the lion stopped and looked at him. It was the same lion! It came close, lay down at his feet, and licked his hands. The crowd was silent, and then they began to cheer. "Free them both!" the people shouted. The emperor listened to the crowd. He set the man and the lion free, and they walked out of the arena together.
+
+Question 1: What did Androcles take out of the lion's paw?
+Options: A) A thorn  B) A stone  C) A rope
+Correct: A
+Proof sentence: "Androcles saw a long thorn in it. Slowly, he pulled the thorn out."
+
+Question 2: Why did the people in the arena shout "Free them both!"?
+Options: A) They were afraid of the lion  B) They saw that the man and the lion were friends  C) They wanted the show to end
+Correct: B
+Proof sentence: "It was the same lion! It came close, lay down at his feet, and licked his hands."
+
+---------- STORY 4 ----------
+Region: Mountain | Level: B1
+Title: Heidi in the Mountains
+Summary (Indonesian): Heidi, gadis kecil yatim piatu, tinggal bersama kakeknya di pegunungan Alpen, merindukan rumahnya saat tinggal di kota, lalu kembali ke gunung dan bersahabat dengan Clara.
+
+Paragraph 1:
+Heidi was a little orphan girl who lived in a village in Switzerland with her aunt Dete. When Heidi was five years old, her aunt took her up a steep mountain path to live with her grandfather. He lived alone in a small wooden hut high above the village. The people in the village called him the Alm-Uncle because he was a quiet and serious man.
+
+Paragraph 2:
+At first, the old man did not smile much, but Heidi was not afraid of him. She slept on a bed of soft hay, drank fresh goat's milk, and played in the green meadows with her new friend Peter, the young goatherd. Every morning they climbed higher with the goats, and in the evening Heidi watched the snowy peaks turn red in the sunset. Her grandfather became happier, too.
+
+Paragraph 3:
+After a few years, Aunt Dete came back and took Heidi to the big city of Frankfurt. There Heidi became a companion to Clara, a kind girl who could not walk. Heidi liked Clara, but she felt lonely between the tall buildings. She missed the mountains, the goats, and her grandfather so much that she became thin and pale. "I want to go home," she said sadly. The doctor agreed: "The mountain air will make her well again."
+
+Paragraph 4:
+So Heidi returned to the mountains, and her grandfather welcomed her with open arms. The next summer, Clara came to visit. In the clean air, Clara drank goat's milk and sat outside every day. One sunny morning, with Heidi and Peter beside her, Clara stood up and took her first steps. Everybody was amazed, and the grandfather smiled with tears in his eyes. From that day, the mountain was full of friends.
+
+Question 1: Where did Heidi's grandfather live?
+Options: A) In a house in Frankfurt  B) In a small wooden hut on a mountain  C) In the village near the lake
+Correct: B
+Proof sentence: "He lived alone in a small wooden hut high above the village."
+
+Question 2: Why did Heidi become thin and pale in the city?
+Options: A) She was sick of the doctor  B) She missed the mountains and her grandfather  C) She did not like Clara
+Correct: B
+Proof sentence: "She missed the mountains, the goats, and her grandfather so much that she became thin and pale."
+
+---------- STORY 5 ----------
+Region: Cave | Level: B1-B2
+Title: Ali Baba and the Secret Cave
+Summary (Indonesian): Ali Baba menemukan gua rahasia yang terbuka dengan kata sandi "Open, Sesame"; pelayannya yang cerdik, Morgiana, menggagalkan rencana para pencuri.
+
+Paragraph 1:
+Ali Baba was a poor woodcutter who lived in Persia with his wife. One day, while he was cutting wood in the forest, he heard horses and quickly climbed a tree to hide. Forty thieves rode up to a large rock. Their leader shouted, "Open, Sesame!" and the rock opened like a door.
+
+Paragraph 2:
+When the thieves had gone, Ali Baba came down and tried the magic words himself. The rock opened again. Inside the cave, he saw gold, silver, jewels, and silk piled up to the roof. He took a few bags of gold, said "Close, Sesame!" and hurried home. His greedy brother Cassim made him tell the secret and ran to the cave at once. But in his excitement, Cassim forgot the password, and he could not get out. When the thieves came back, they chased him away, and he never dared to return.
+
+Paragraph 3:
+The thieves wanted revenge. Their leader found out where Ali Baba lived and marked the door with chalk. But Morgiana, Ali Baba's clever servant, noticed the mark. She drew the same mark on every door in the street, so the thieves could not find the right house.
+
+Paragraph 4:
+The leader did not give up. He came to Ali Baba's house as a rich oil merchant, with many large jars on his mules, and the thieves were hiding inside the jars. That night, Morgiana went to the courtyard to get some oil. Suddenly, she heard a whisper from one of the jars: "Is it time?" Morgiana stayed calm. "Not yet," she answered quietly, and she ran to call the town guards.
+
+Paragraph 5:
+The guards arrived and arrested the thieves. Ali Baba was very grateful. He gave Morgiana her freedom, and later she married his son. The secret cave and its treasure belonged to Ali Baba's family, and they used the gold to help the poor.
+
+Question 1: What were the magic words that opened the rock?
+Options: A) Open, Sesame!  B) Open, Barley!  C) Close, Sesame!
+Correct: A
+Proof sentence: "Their leader shouted, 'Open, Sesame!' and the rock opened like a door."
+
+Question 2: How did Morgiana stop the thieves from finding the right house?
+Options: A) She drew the same mark on every door  B) She hid Ali Baba in the cave  C) She locked the front door
+Correct: A
+Proof sentence: "She drew the same mark on every door in the street, so the thieves could not find the right house."
+
+---------- END OF STORY TEXT ----------
+
+When all sections are done, give a final summary: what was changed per section, what was intentionally left untouched, and how I can compare before and after.

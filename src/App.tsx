@@ -1,8 +1,14 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { AppShell } from './components/AppShell';
 import { AuthScreen } from './screens/AuthScreen';
 import { MapScreen } from './screens/MapScreen';
 import { useExplorerStore } from './state/useExplorerStore';
+import {
+  consumeLastNavigationMode,
+  getSavedScrollForCurrentEntry,
+  initHistoryScrollManager,
+  normalizePathname,
+} from './utils/router';
 
 const CompanionsScreen = lazy(() =>
   import('./screens/CompanionsScreen').then((m) => ({ default: m.CompanionsScreen }))
@@ -43,10 +49,88 @@ function ScreenSuspenseFallback() {
 
 export function App() {
   const store = useExplorerStore();
+  const currentPathname =
+    typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/';
+  const prevPathnameRef = useRef<string>(currentPathname);
+
+  useEffect(() => {
+    return initHistoryScrollManager();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (prevPathnameRef.current === currentPathname) {
+      return;
+    }
+    prevPathnameRef.current = currentPathname;
+
+    const navMode = consumeLastNavigationMode();
+    const rawHash = typeof window !== 'undefined' ? window.location.hash : '';
+    let cancelPendingRestore: (() => void) | null = null;
+
+    if (rawHash.length > 1) {
+      const targetId = decodeURIComponent(rawHash.slice(1));
+      const hashTarget = document.getElementById(targetId);
+      if (hashTarget) {
+        hashTarget.scrollIntoView({ behavior: 'auto' });
+      } else {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      }
+    } else if (navMode === 'pop') {
+      const savedY = getSavedScrollForCurrentEntry();
+      window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+
+      if (savedY > 0 && document.documentElement.scrollHeight < savedY + window.innerHeight) {
+        let cancelled = false;
+        const cancelOnUserInput = () => {
+          cancelled = true;
+        };
+        window.addEventListener('wheel', cancelOnUserInput, { passive: true, once: true });
+        window.addEventListener('touchstart', cancelOnUserInput, { passive: true, once: true });
+        const rafId = window.requestAnimationFrame(() => {
+          if (!cancelled) {
+            window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+          }
+        });
+        const timerId = window.setTimeout(() => {
+          if (!cancelled) {
+            window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+          }
+          window.removeEventListener('wheel', cancelOnUserInput);
+          window.removeEventListener('touchstart', cancelOnUserInput);
+        }, 120);
+        cancelPendingRestore = () => {
+          window.cancelAnimationFrame(rafId);
+          window.clearTimeout(timerId);
+          window.removeEventListener('wheel', cancelOnUserInput);
+          window.removeEventListener('touchstart', cancelOnUserInput);
+        };
+      }
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+
+    const focusTarget = document.querySelector<HTMLElement>('main h1, h1, main');
+    if (focusTarget) {
+      if (!focusTarget.hasAttribute('tabindex')) {
+        focusTarget.setAttribute('tabindex', '-1');
+      }
+      focusTarget.focus({ preventScroll: true });
+    }
+
+    return () => {
+      cancelPendingRestore?.();
+    };
+  }, [currentPathname]);
+
+  const { setActiveStory } = store;
+  const handleCloseStory = useCallback(() => {
+    setActiveStory(null);
+  }, [setActiveStory]);
 
   const accessibilityAttrs = {
     'data-high-contrast': store.highContrast ? 'true' : 'false',
     'data-reduced-motion': store.reducedMotion ? 'true' : 'false',
+    'data-season': store.activeSeason,
   };
 
   if (store.notFoundPath) {
@@ -173,7 +257,7 @@ export function App() {
             isSoundEnabled={store.isSoundEnabled}
             onToggleSound={store.toggleSound}
             onOptionSelected={store.selectQuizOption}
-            onCheckAnswer={store.checkQuizAnswer}
+            onCheckAnswer={store.submitQuizAnswerAttempt}
             onNextQuestion={store.nextQuizQuestion}
             onExit={store.exitQuizToMap}
             matchingSelectedEnglish={store.matchingSelectedEnglish}
@@ -214,6 +298,16 @@ export function App() {
             onRetryRemedialTask={store.retryRemedialTask}
             onNextRemedialTask={store.nextRemedialTask}
             onSpeak={store.speakWord}
+            activeCompanion={store.activeCompanion}
+            companionSkills={store.companionSkills}
+            skillAvailabilities={store.skillAvailabilities}
+            activeSkillEffect={store.activeSkillEffect}
+            skillStatusMessage={store.skillStatusMessage}
+            secondChanceMessage={store.secondChanceMessage}
+            preLevelSkill={store.preLevelSkill}
+            reducedMotion={store.reducedMotion}
+            onActivateSkill={store.activateQuizSkill}
+            onDismissPreLevelSkill={store.dismissPreLevelSkill}
           />
         </Suspense>
       </div>
@@ -269,6 +363,7 @@ export function App() {
               showFirstTimeGuide={store.showFirstTimeGuide}
               guideStep={store.guideStep}
               isNextStepChipDismissed={store.isNextStepChipDismissed}
+              seasonTheme={store.seasonTheme}
               isRegionUnlocked={store.checkRegionUnlocked}
               onSelectLevel={store.setSelectedLevel}
               onSelectRegion={store.setSelectedRegion}
@@ -313,11 +408,13 @@ export function App() {
 
           {store.currentTab === 'lore' && (
             <StoriesScreen
-              completedStoryIds={store.storyCompletions}
+              completedStoryIds={store.loreReadStoryIds}
               activeStory={store.activeStory}
+              allVocabulary={store.vocabularyList}
+              isRegionUnlocked={store.checkRegionUnlocked}
               onOpenStory={store.setActiveStory}
-              onCloseStory={() => store.setActiveStory(null)}
-              onCompleteStory={store.completeStory}
+              onCloseStory={handleCloseStory}
+              onCompleteStory={store.markLoreStoryRead}
               onSpeak={store.speakWord}
             />
           )}
@@ -327,6 +424,7 @@ export function App() {
               companions={store.companionsList}
               activeCompanionId={store.profile.activeCompanionId}
               currentStreak={store.profile.currentStreak}
+              reducedMotion={store.reducedMotion}
               onEquipCompanion={store.equipCompanion}
             />
           )}
@@ -338,9 +436,13 @@ export function App() {
               isSoundEnabled={store.isSoundEnabled}
               highContrast={store.highContrast}
               reducedMotion={store.reducedMotion}
+              seasonPreference={store.seasonPreference}
+              activeSeason={store.activeSeason}
+              seasonTheme={store.seasonTheme}
               onToggleSound={store.toggleSound}
               onToggleHighContrast={store.toggleHighContrast}
               onToggleReducedMotion={store.toggleReducedMotion}
+              onChangeSeasonPreference={store.setSeasonThemePreference}
               onChangePath={store.switchPath}
               onReplayGuide={store.replayGuide}
               onExportBackup={store.exportProgressBackup}

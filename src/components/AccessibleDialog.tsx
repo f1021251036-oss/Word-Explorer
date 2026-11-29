@@ -8,6 +8,7 @@ interface AccessibleDialogProps {
   labelledBy?: string;
   children: ReactNode;
   maxWidthPx?: number;
+  solidBackdrop?: boolean;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -20,9 +21,12 @@ export function AccessibleDialog({
   labelledBy,
   children,
   maxWidthPx = 520,
+  solidBackdrop = false,
 }: AccessibleDialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const autoTitleId = useId();
   const resolvedLabelledBy = labelledBy ?? (title ? autoTitleId : undefined);
 
@@ -36,16 +40,16 @@ export function AccessibleDialog({
       if (!panel) return;
       const focusables = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusables.length > 0) {
-        focusables[0].focus();
+        focusables[0].focus({ preventScroll: true });
       } else {
-        panel.focus();
+        panel.focus({ preventScroll: true });
       }
     }, 10);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -59,11 +63,11 @@ export function AccessibleDialog({
         if (event.shiftKey) {
           if (active === first || !panel.contains(active)) {
             event.preventDefault();
-            last.focus();
+            last.focus({ preventScroll: true });
           }
         } else if (active === last || !panel.contains(active)) {
           event.preventDefault();
-          first.focus();
+          first.focus({ preventScroll: true });
         }
       }
     };
@@ -72,17 +76,19 @@ export function AccessibleDialog({
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
-      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
-        previousFocusRef.current.focus();
+      const prevEl = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prevEl && typeof prevEl.focus === 'function') {
+        prevEl.focus({ preventScroll: true });
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
-      className="dialog-backdrop"
+      className={`dialog-backdrop ${solidBackdrop ? 'dialog-backdrop--solid' : ''}`}
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();

@@ -452,6 +452,7 @@ export function generateTenQuestionsForLevel(
           correctAnswer: target.word,
           clue: clue1,
           clue2,
+          rootHint: target.rootHint,
           hintsEnabled,
           explanation: `'${target.word}' berarti '${target.indonesian}'. Contoh dalam ekspedisi: ${target.exampleSentence}`,
         };
@@ -502,6 +503,7 @@ export function generateTenQuestionsForLevel(
           correctAnswer: isTrue ? 'BENAR' : 'SALAH',
           clue: clue1,
           clue2,
+          rootHint: target.rootHint,
           hintsEnabled,
           explanation,
         };
@@ -596,6 +598,7 @@ export function generateTenQuestionsForLevel(
           targetWord: target.word,
           options: [],
           gridLetters: gridArray,
+          wordHuntPath: { r0, c0, dr, dc },
           correctAnswer: wordUpper,
           clue: clue1,
           clue2,
@@ -697,6 +700,7 @@ export function generateTenQuestionsForLevel(
           correctAnswer: target.word,
           clue: clue1,
           clue2,
+          rootHint: target.rootHint,
           hintsEnabled,
           explanation: `Kata yang tepat adalah '${target.word}' (${target.indonesian}): ${target.exampleSentence}`,
         };

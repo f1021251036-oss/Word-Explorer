@@ -1,0 +1,214 @@
+==================== MASTER BRIEF (READ THIS FIRST, COMPLETELY) ====================
+
+WHAT THIS DOCUMENT IS
+ONE instruction document with TWO steps for an existing English-learning app (adventure theme, Indonesian interface, runs as a website, used mostly on phones). Do only the step I allow, then stop at [STOP] and wait for my approval.
+
+THE JOB
+The BEASTS tab shows 8 companion animals as flat 2D icons inside circles. I want:
+1. All 8 beasts turned into attractive, characterful 3D figures that do NOT look like default shapes.
+2. Every 3D beast preview can be ROTATED by the user (drag, keyboard, and buttons) and MOVES on its own with a unique IDLE ANIMATION per beast, plus a tap reaction.
+This document covers ONLY the 3D beasts, their rotation, and their animations. Do NOT build any quiz skills, skill bars, or quiz changes.
+
+THE 8 BEASTS (existing names, roles, and unlock rules; keep them exactly as they are)
+1. Rusty the Forest Fox (Red Fox, "Quick Reflexes") - currently Active
+2. Echo the Jungle Parrot (Macaw, "Vocabulary Mimic") - selectable
+3. Splash the Island Otter (River Otter, "Curious Fisher") - locked: streak 14 hari
+4. Zephyr the Desert Fennec (Fennec Fox, "Acuity Listener") - locked: streak 21 hari
+5. Sol the Mountain Hawk (Golden Hawk, "Apex Scout") - locked (use the existing rule)
+6. Aurelius the Celestial Griffin (Mythical Griffin, "Ancient Wisdom") - locked, "Mitologis" badge
+7. Ignis the Solar Phoenix (Flame Phoenix, "Endless Resilience") - locked, "Mitologis" badge
+8. Azure the Crystal Dragon (Crystal Drake, "Omni Lexicon") - locked, "Mitologis" badge
+
+GLOBAL RULES (ALWAYS APPLY)
+G1. [STOP] means: end your reply, write no code for the next step, and wait. Never assume approval.
+G2. This is an upgrade, NOT a rewrite. Edit existing files; keep file names, exported names, function names, and data field names. Create new files only when needed. Never regenerate a file from scratch; keep everything in a file that the step does not touch exactly as it is.
+G3. READ BEFORE YOU EDIT. Open every file you will change plus the files it imports and the files that import it. Never edit from assumptions. Never invent file contents, paths, or package names. Tell me which files you will touch before changing them.
+G4. NEVER change: scoring (XP, stars, streak formulas, the daily streak), level unlocking rules, beast unlocking rules (streak 14, streak 21, "Mitologis", and so on), progress saving, login, routing rules, quiz content and quiz components, the Lexicon data text, the Lore story text, or colors.css. Do not rename beasts or change their English names, subtitles, or descriptions. Do not change the "Pilih" / "Aktif" / locked button behavior.
+G5. Use the design tokens from colors.css for all UI. Exception: the 3D module may read the raw palette variables (for example --honey, --terracotta, --cream, --lagoon, --plum, --brick, --bark, --sand, --leaf, --ink, --base-700) through ONE helper getPaletteColor(name) that reads the CSS variable at runtime and has a hard-coded fallback hex. No other raw colors, and no blue/purple/neon outside the palette.
+G6. Do not break what already works: the scroll fix, the map image loading, the mobile layout and icon system, the corrected input border, the shared button base, and the sound manager.
+G7. Complete, working code only. No placeholders, no TODOs, no "// ... existing code ...". After editing, check every import, prop, hook dependency, CSS class, token, and data field you touched. Every file you output must be complete and must compile.
+G8. New dependencies: reuse what the project already has. Add `three` ONLY if no 3D library exists; pin an exact version at least two weeks old (verify the version exists), load it with a dynamic import only on the Beasts route (never in the main bundle), and report the bundle size before and after. Do NOT add OrbitControls, GSAP, react-three-fiber, drei, or any other helper package: rotation and animation are written by hand in this module. No external model files, textures, or CDNs: every model is built in code from primitives, and textures are generated in code. No copyrighted assets.
+G9. If you cannot see a file or something is ambiguous, ask ONE clear question and stop. If a reply is too long, stop at a clean boundary (after a completely written file), write "CONTINUING: Step [n], Part [x], [what remains]", and continue when I reply "continue". Never skip or shorten work and never leave a half-written file.
+G10. Mobile-first. Everything works from 320px to 1920px, touch, mouse, and keyboard, with browser text size up to 130%, prefers-reduced-motion respected, tap targets at least 44px, WCAG AA contrast, and no horizontal overflow.
+G11. Write explanations to me in Indonesian. Keep code and variable names in English. Learner-facing text is Indonesian, except the existing English beast names and descriptions.
+G12. QUALITY GATE at the end of Step 2: if you can run commands, run the build, linter, and type check and fix every error and warning you caused; if you cannot, trace the code paths manually and list what you verified (imports, exports, props, types, cleanup functions). Verify: the app starts, the Beasts page opens, a full level of 10 questions still completes, XP, streak, stars, and progress still save, and there are no new console errors. Report honestly what you verified and what you could NOT verify. Never claim something works if you did not check it.
+G13. End EVERY reply with: "PROGRESS: Step [n] done. Waiting for: [what I need to approve]. Next: [next step or finished]."
+G14. Show only changed code (diffs or snippets), except for new files. For every changed file, say in one or two sentences what changed and confirm that logic and scoring are untouched.
+
+START NOW: Begin Step 1 only. Then stop and wait.
+
+
+==================== STEP 1: INSPECT AND PLAN (CHANGE NO CODE) ====================
+
+Report all of the following. Change no code in this step.
+
+1. CURRENT STATE: the Beasts screen and its components, its data file and fields, how "Pilih / Aktif / locked" and the unlock rules work (which stored value says which beast is active), how the 2D icons are drawn, how the page scrolls (which element scrolls: window or a container), and where the sound manager lives (if any). State whether a 3D library or WebGL code already exists, which framework and version the app uses (React or other), whether React StrictMode is enabled, and which bundler is used.
+2. 3D APPROACH (confirm or improve my plan; keep it unless you can prove a problem):
+   - Models are built in code (procedural, from rounded primitives: spheres, capsules, tapered cylinders, cones, extruded shapes, plus a few custom geometries), no external files.
+   - Only ONE shared WebGL renderer exists at any time. Never create one canvas per card (mobile browsers lose contexts after about 8 to 16). The grid shows pre-rendered posters of each beast (rendered once with the shared renderer, at most 512 x 512, device pixel ratio capped at 2, cached in memory and in the existing storage with a version key). Live, animated and rotatable 3D runs only in (a) the card of the ACTIVE beast and (b) a detail dialog opened by tapping any card. At most 2 live canvases at the same time; pause the render loop when the tab is hidden or the canvas is off screen (IntersectionObserver); dispose geometries, materials, and textures on unmount.
+   - Fallbacks: if WebGL is unavailable or fails, or the device is low-end (navigator.deviceMemory at most 2, hardwareConcurrency at most 4, or a context-lost event), or prefers-reduced-motion is on, show the posters (or, if posters cannot be rendered, a simplified flat SVG illustration of each beast in the same palette) with no autonomous animation and no particles. The page must never be blank or crash.
+   - Touch behavior: canvases use touch-action: pan-y so vertical page scrolling always works; rotate the model only on a clearly horizontal drag; never call preventDefault on vertical touch moves. The renderer lives outside the React render cycle, with stable keys, so the Beasts page never remounts or jumps to the top while scrolling.
+   - Budgets: under 150,000 triangles in the live scene, one model under 25,000 triangles, 30 to 60 fps for the live viewer on a mid-range phone, total poster generation under 2 seconds on a mid-range phone (render posters lazily and in small batches if needed).
+3. ROTATION AND ANIMATION PLAN: describe in words how you will implement (a) the turntable rotation with drag, inertia, auto-drift, keyboard, and buttons, (b) the per-beast rig and update function, (c) the render loop (start, pause, resume, dispose), and (d) how reduced motion changes behavior. Use the contract and rules in Step 2, Parts A and C, and tell me about any problem you foresee.
+4. ART DIRECTION: describe in words how each of the 8 beasts will look (shape, colors by palette name, accessory, pose) and list for each beast which named parts will be animated (see the rig contract in Step 2). Describe how the Beasts card, locked state, active state, and detail dialog will look. Do not skip any beast.
+5. RISK LIST: the 10 things most likely to go wrong (performance on phones, WebGL context loss, scroll conflicts, drag conflicts, React double mount, render loop leaks, bundle size, canvas size 0, and so on) and how you will prevent each.
+6. FILES you expect to create and change in Step 2.
+7. Anything you need me to decide (ask all questions at once).
+
+[STOP]
+
+
+==================== STEP 2: BUILD AND VERIFY ====================
+(Start only after I write "Step 1 approved. Proceed to Step 2.")
+
+Work through Parts A, B, C, D, E, F in order, in one run. If you hit your output limit, continue with the "CONTINUING" rule.
+
+------- PART A: ARCHITECTURE AND THE RIG CONTRACT -------
+
+Create one module (for example src/beasts3d/) with these pieces:
+- capability detection: isWebGLAvailable(), isLowEndDevice(), prefersReducedMotion() (listen for changes).
+- getPaletteColor(name) as described in G5.
+- renderer manager (the ONE shared WebGLRenderer): lazy creation on first use, poster generator, live viewer API, disposal, and context-lost / context-restored handling.
+- shared helpers: createToonMaterial(color, options) with a generated 3 to 4 step gradient map (DataTexture, NearestFilter, cached), createOutline(mesh) (inverted-hull, ink color, thickness scaled to the mesh), createBlobShadow(), createPedestal(options), createEyes(options), and a small particle pool helper.
+- one builder function per beast (buildFox, buildParrot, buildOtter, buildFennec, buildHawk, buildGriffin, buildPhoenix, buildDragon) returning the RIG described below.
+- the fallback SVG set (one flat SVG per beast, palette colors).
+
+THE RIG CONTRACT (every builder MUST return exactly this shape)
+{
+  root: THREE.Group,            // everything of this beast; scale-normalized so every beast fits the same bounding box (about 2 units tall)
+  parts: { [name]: THREE.Object3D },   // named animatable parts, each one a PIVOT GROUP (see rules)
+  update(t, dt, ctx): void,     // called every frame; t = seconds since mount, dt = seconds since last frame (clamped to 0.05), ctx = { reducedMotion, locked, reaction }
+  tap(): void,                  // starts the tap reaction (about 600 ms); ignores calls while a reaction is running
+  setLocked(locked): void,      // swaps materials to the flat dark silhouette and back, without rebuilding geometry
+  dispose(): void               // disposes every geometry, material, texture, and pooled object of this rig
+}
+
+RIG RULES (these prevent most errors)
+R1. Pivot groups: every animated part (head, ears, tail, wings, jaw, eyelids, coin, and so on) is wrapped in its own THREE.Group whose origin sits at the joint (for example the ear base, the wing shoulder, the tail root). The visible mesh is a child offset from that pivot. Animate the pivot only. Never animate a mesh whose origin is at its center when it should rotate around a joint.
+R2. Animate transforms only (position, rotation, scale, material.emissiveIntensity, material.opacity). Never rebuild or modify geometry per frame. Never create objects, vectors, quaternions, or arrays inside update(); allocate temporary objects once outside and reuse them.
+R3. Store each part's rest pose (position, rotation, scale) at build time. Every frame sets the part to rest pose + animation offset, so animations never drift or accumulate. Also use this to reset to rest pose when reduced motion turns on.
+R4. Time based: all motion is a function of t (sin waves, eased pulses) or of event timers that use dt. Never depend on frame count. Clamp dt to 0.05 s so a tab that was in the background does not cause a jump.
+R5. Random timing (blinks, flicks) uses a small seeded random per rig (seeded by beast id) so behavior is varied but reproducible, and use "next event time" variables stored in the rig, not setTimeout.
+R6. Pooled particles (music notes, droplets, embers, sparkles, sound rings): create the maximum number once at build time, hide the unused ones (visible = false), and reuse them. Never create or destroy particles while running. Respect the particle limits below.
+R7. Normalize size: after building, compute the bounding box once and scale/translate root so every beast has the same height and stands on y = 0 on its pedestal.
+R8. Triangle budget per beast: under 25,000 triangles, including outlines. Use low segment counts (spheres 24 x 16, capsules 8 radial segments, cylinders 16 segments) and reuse geometries and materials between parts where possible.
+R9. dispose() must traverse root and dispose every geometry, material, and texture exactly once (use a Set to avoid double disposal), and dispose the pooled particles and gradient maps it owns.
+
+THE LIVE VIEWER API (returned by the renderer manager)
+const viewer = beasts3D.mount(containerElement, beastId, options)  // options: { locked, interactive, autoDrift, onReady, onError }
+viewer.setLocked(bool)
+viewer.tapReaction()
+viewer.rotateBy(deltaYawRadians)      // used by the keyboard and the rotate buttons
+viewer.resetRotation()                // smoothly returns to the default 3/4 front view
+viewer.pause() / viewer.resume()
+viewer.dispose()                      // MUST be idempotent (safe to call twice)
+mount() creates its own <canvas> inside containerElement, sizes it with a ResizeObserver using the container's real size (never 0: if width or height is 0, wait for the next resize before rendering), caps the pixel ratio at 2, and returns the viewer. Calling mount() when 2 live viewers already exist disposes the oldest one that is not the detail dialog and shows its poster instead.
+
+RENDER LOOP RULES
+L1. One shared requestAnimationFrame loop for all live viewers (not one loop per viewer). The loop only runs while at least one viewer is visible and not paused. Cancel it when there are none.
+L2. Pause when document.hidden is true (visibilitychange), when the viewer's container is off screen (IntersectionObserver, threshold 0), or when viewer.pause() was called. Resume restarts the clock without a time jump (reset the previous timestamp).
+L3. On webglcontextlost: call preventDefault(), stop the loop, show the poster or SVG fallback for that viewer. On webglcontextrestored: rebuild the renderer resources, resume. If it does not restore within 3 seconds, keep the fallback and do not retry in a loop.
+L4. Every try/catch around mount and render reports through options.onError and shows the fallback. A 3D error must never throw into React or break the page.
+L5. React integration: the component creates the viewer in a useEffect that returns a cleanup calling viewer.dispose(). It must work under React StrictMode (effect mounts, cleans up, mounts again) without leaking a renderer, canvas, loop, or listener. Do not create the renderer inside the render function. Keep the container element stable (stable keys, no conditional remounting).
+L6. Never attach listeners to window or document without removing them in dispose().
+
+------- PART B: THE LOOK (STYLE BIBLE AND EIGHT DESIGNS) -------
+
+STYLE BIBLE (applies to ALL 8, so they look like one collectible set)
+- Look: a chunky "designer vinyl toy" style. Rounded forms, a big head (about 40 percent of the body height), short strong limbs, big glossy eyes with white highlights and a gentle expression, a clear friendly silhouette that is recognizable from a 3/4 front view even at 96px.
+- Shading: toon shading (MeshToonMaterial with the generated gradient map), a thin dark outline made with an inverted-hull mesh in the ink color, one soft rim light, and a soft blob shadow on a small pedestal. No default gray spheres, no plain MeshStandardMaterial look, no T-pose, no symmetrical stiff pose.
+- Colors: only palette colors through getPaletteColor, plus tints and shades made by mixing toward --ink or --cream. Every beast has a main color, a secondary color, and an accent color from the palette.
+- Every beast wears or carries its own explorer accessory, so none looks like a default animal.
+- Default view: a 3/4 front view (yaw about 0.4 rad), slight downward camera angle (about 10 degrees), perspective camera with a narrow field of view (about 30 degrees) so the figure looks like a toy and not distorted.
+- Mythic beasts ("Mitologis") get a gold rim on the pedestal and a few tiny shimmer particles (pooled points, at most 40), no lens flare, no bloom.
+- Locked beasts: the same model rendered as a flat dark silhouette (ink and base colors) with a visible rim outline and a lock seal icon; it can still be rotated slowly by drag but shows no idle animation and nothing else. Keep the existing unlock text ("Streak 14 hari", "Mitologis").
+- Card layout: keep the existing card layout, texts, and buttons. The 3D figure rises slightly out of the existing circular pedestal at the top of the card without covering the title.
+- Accessibility: every 3D view has role="img" and an Indonesian aria-label describing the beast; cards stay keyboard focusable with a visible focus ring; no information is shown only through motion.
+
+THE EIGHT DESIGNS (look, pose, and animated parts)
+Each design lists: look and pose, then "PARTS" (the named pivot groups the rig MUST expose, in addition to the common parts: root, body, head, eyeL, eyeR, lidL, lidR).
+1. Rusty the Forest Fox: terracotta and honey body, cream chest and tail tip, big ears with ink tips, a leaf-green scarf, aviator goggles pushed up on the forehead (sand frame), a small satchel with a rolled map. Pose: sitting alert, tail curled around the feet. PARTS: earL, earR, tail, scarf, satchel.
+2. Echo the Jungle Parrot: brick-red body, honey and sand wing coverts, lagoon flight feathers, cream face patch, a big curved sand beak, small headphones with sand ear cups. Pose: head tilted, one wing slightly raised. PARTS: jawTop, jawBottom, wingL, wingR, tailFeathers, headphones, noteMeshes (pool of 3).
+3. Splash the Island Otter: bark-brown fur, cream muzzle and belly, thin whiskers, a snorkel mask pushed up on the forehead (lagoon strap), a honey gold coin held up in one paw. Pose: standing on a small lagoon-colored wave disc. PARTS: armR (holds the coin), coin, whiskersL, whiskersR, tail, waveDisc, dropletMeshes (pool of 4).
+4. Zephyr the Desert Fennec: sand and parchment fur, huge ears with terracotta-light insides, small ink nose, a honey desert-wrap scarf, small round goggles on the forehead. Pose: leaning forward, listening. PARTS: earL, earR (each a pivot at the ear base), nose, scarf, tail, soundRings (pool of 2 torus rings).
+5. Sol the Mountain Hawk: bark, honey, and sand plumage, cream chest, a friendly strong beak, small pilot cap with a feather, a map tube strapped across the chest. Pose: wings half-spread on a small snowy rock pedestal. PARTS: wingL, wingR, capFeather, tail, headScan (the head pivot used for the scanning motion).
+6. Aurelius the Celestial Griffin (mythic): eagle head with a laurel wreath (leaf), lion body in sand and honey, wings in cream and plum-light with honey-tipped feathers, a tiny marble column pedestal (parchment). Pose: proud, wings lifted. PARTS: wingL, wingR, laurelLeaves (array of leaf pivots), tailTuft, shimmerPoints (pool of up to 40).
+7. Ignis the Solar Phoenix (mythic): honey, terracotta, and brick body, a crest and long tail made of layered flame-shaped feathers (sand and cream tips), a small sun-disc halo behind the head, glowing emissive tips. Pose: perched, tail fanned. PARTS: crestFeathers (array), tailFeathers (array), wingL, wingR, halo, emberPoints (pool of 12).
+8. Azure the Crystal Dragon (mythic): lagoon and plum-light faceted crystal scales (flat shading, slight emissive), small crystal horns and wings, a chubby friendly face, a curled tail with a crystal tip, a small lantern charm on the neck. Pose: standing on a crystal cluster. PARTS: wingL, wingR, tail (2 to 3 chained pivots for a smooth curve), crystals (array with emissive materials), lantern (pendulum pivot at the neck), sparklePoints (pool of 8).
+
+Build the Fox first as the quality benchmark, check it against the style bible, the rig contract, and the animation spec below, then build the other seven to match it.
+
+------- PART C: ROTATION (USER CONTROL) -------
+
+The model sits on a TURNTABLE: a THREE.Group inside the scene that holds the beast root and the pedestal. All user rotation changes only turntable.rotation.y (yaw) and a small clamped pitch on a separate pivot; the camera and the lights stay fixed, so the lighting stays consistent while the beast turns.
+
+POINTER LOGIC (use Pointer Events, never mouse-only or touch-only code)
+P1. The canvas has CSS touch-action: pan-y and user-select: none, and cursor: grab (grabbing while dragging).
+P2. pointerdown: record id, x, y, time; do NOT capture the pointer yet.
+P3. pointermove: compute dx and dy from the start. If the gesture is not yet decided: when |dx| > 8 px AND |dx| > 1.2 x |dy|, it is a HORIZONTAL DRAG: call canvas.setPointerCapture(id) and start rotating. When |dy| > 8 px and |dy| >= |dx|, it is a VERTICAL SCROLL: ignore the rest of this gesture completely (the browser scrolls the page). Never call preventDefault on pointermove for vertical movement.
+P4. While dragging: yaw += deltaX x 0.01 rad per px. Optional pitch: pitch += deltaY x 0.004, clamped to between -0.15 and +0.15 rad (disable pitch on touch if it conflicts with scrolling; yaw only is acceptable on touch).
+P5. pointerup / pointercancel / lostpointercapture: release the capture. If the total movement was under 6 px and the press lasted under 300 ms, it is a TAP: call tapReaction(). Otherwise start INERTIA: keep the last angular velocity (rad/s, measured over the last 80 ms) and decay it by exp(-4 x dt) until under 0.02 rad/s.
+P6. AUTO-DRIFT: when the user has not touched the viewer for 2.5 s and reduced motion is OFF and the beast is not locked, the turntable slowly drifts: yaw oscillates gently around the 3/4 front view (amplitude about 0.5 rad, period about 12 s) so the beast shows its side without a full spin. Any user input stops the drift immediately and it resumes after 2.5 s of no input, easing back in (no jump).
+P7. RESET: viewer.resetRotation() eases yaw and pitch back to the default over about 500 ms. A double tap or double click also resets.
+P8. KEYBOARD: the viewer container is focusable (tabindex="0", visible focus ring). ArrowLeft / ArrowRight rotate by 0.3 rad (eased), Home resets. Do not capture other keys. The Tab key must still leave the viewer.
+P9. VISIBLE BUTTONS (in the detail dialog, optional on the active card if space allows): "Putar kiri", "Putar kanan", and "Atur ulang" with icons from the existing icon system, tap targets of at least 44px, Indonesian aria-labels. They call rotateBy and resetRotation.
+P10. REDUCED MOTION: there is no auto-drift, no inertia spin, no idle animation, and no particles. User-initiated rotation by drag, keyboard, and buttons STILL works (it is user controlled), with the eased reset shortened to an instant jump.
+P11. LOCKED beasts: rotation by drag is allowed (slow, speed multiplier 0.6), idle animation and particles are off, and the silhouette stays dark.
+P12. Nothing in this part may block page scrolling. Test: with a finger starting on the canvas and moving vertically, the page scrolls; with a horizontal move, the model rotates and the page does not scroll sideways.
+
+------- PART D: IDLE ANIMATIONS AND REACTIONS -------
+
+COMMON IDLE LAYER (every unlocked beast, in addition to its signature animation)
+C1. Breathing: body scale.y = 1 + 0.02 x sin(2 pi t / 3.4), body scale.x and z = 1 - 0.01 x sin(same); the head follows with a phase lag of 0.4 s and a position offset of 0.01 units.
+C2. Blink: next blink time random between 3 and 6 s; a blink closes both lids (lid scale.y from 1 to 0.1, or eye scale.y to 0.1) in 0.08 s and opens in 0.12 s; every third blink is a double blink.
+C3. Weight shift: root.position.y = rest + 0.012 x sin(2 pi t / 2.6); tiny root.rotation.z = 0.01 x sin(2 pi t / 4.1).
+C4. Idle must look alive but calm: no part moves more than the amplitudes given here.
+
+SIGNATURE IDLE PER BEAST (exact numbers; all eased with sine or smoothstep, never linear snaps)
+1. Rusty the Fox: tail sway rotation.z = 0.25 x sin(2 pi t / 2.4) on the tail pivot; ear flick every 4 to 7 s alternating ears: the ear pivot rotates z by -0.35 over 0.12 s and returns over 0.2 s; head tilt every 8 s: head rotation.z to 0.15 over 0.5 s, hold 0.8 s, return over 0.5 s; scarf end sways 0.05 x sin(2 pi t / 1.8).
+2. Echo the Jungle Parrot: "talk" burst every 6 s: jawBottom opens 3 times (rotation.x 0 to 0.35 and back, each 0.18 s, gap 0.1 s); head bob rotation.z = 0.06 x sin(2 pi t / 2.2); wing flutter every 7 s: raised wing rotation.z oscillates +/-0.15 for 0.6 s; music notes: spawn one pooled note every 1.2 s (max 3 visible), each floats up 0.6 units over 2 s while fading opacity 1 to 0 and drifting x by +/-0.15; headphones bob with the head.
+3. Splash the Island Otter: coin flip every 5 s: coin rises 0.25 units and rotates 2 pi around x over 0.9 s with an ease-out, then lands back in the paw (the paw dips 0.05 on landing); whisker twitch every 3 s (whisker pivots rotate z +/-0.12 for 0.25 s); tail sway 0.15 x sin(2 pi t / 2.8); waveDisc bobs y 0.02 x sin(2 pi t / 2.0) and rotates 0.2 rad/s; droplets: one pooled droplet launches every 2 s (max 4), follows a small arc over 0.8 s, shrinks to 0.
+4. Zephyr the Desert Fennec: ears swivel independently: earL rotation.z = 0.3 x sin(2 pi t / 2.1) and earR rotation.z = -0.3 x sin(2 pi t / 2.9 + 1.0), plus ear rotation.y = 0.1 x sin(2 pi t / 3.3); nose twitch every 3 to 5 s (nose scale 1 to 1.15 and back in 0.2 s); sound rings: every 2.5 s a pooled torus ring starts at scale 0.6 and grows to 1.4 over 1.2 s while opacity goes 0.6 to 0, using the sand color (max 2 rings); body leans forward slightly more on every ring (rotation.x +0.03 for 0.4 s).
+5. Sol the Mountain Hawk: head scan: headScan yaw moves -0.5, then +0.5 rad over 3 s each way with a 0.6 s pause at each side (smoothstep); wing shrug every 6 s: both wings rotate z up by 0.2 over 0.25 s and settle over 0.5 s; cap feather sways 0.1 x sin(2 pi t / 1.6); tail fans 0.05 x sin(2 pi t / 3.0).
+6. Aurelius the Celestial Griffin: wings breathe: rotation.z = +/-0.12 x sin(2 pi t / 4.0) (mirrored); laurel shimmer: every 5 s a gold emissive pulse sweeps through the laurel leaves one after another (each leaf emissiveIntensity 0 to 0.8 to 0 over 0.4 s, 0.08 s apart); tailTuft sways 0.15 x sin(2 pi t / 2.6); head lifts slightly on every inhale (head position.y +0.015); shimmer points drift upward slowly and loop (max 40, reduced to 20 on mid-range devices).
+7. Ignis the Solar Phoenix: flame feathers flicker: every crest and tail feather has its own random phase and period between 1.2 and 1.8 s; scale.y = 1 + 0.08 x sin(...), rotation.z = 0.12 x sin(...), emissiveIntensity 0.6 to 1.0; halo rotates 0.2 rad/s and pulses emissiveIntensity 0.5 to 0.9 with period 3 s; wings fan open 0.1 rad every 6 s; embers: 12 pooled points rise 0.8 units over 2 s with random x drift, shrink and fade, respawn at the tail.
+8. Azure the Crystal Dragon: crystal shimmer: every 4 s an emissive wave sweeps across the crystals array (each crystal emissiveIntensity 0.1 to 0.6 to 0.1 over 0.5 s, 0.1 s apart); tail swish: tail pivots rotate y with 0.3 x sin(2 pi t / 2.8), each chained pivot lagging 0.25 s behind the previous; lantern swings as a pendulum rotation.z = 0.2 x sin(2 pi t / 2.0) with slow decay and re-trigger on every tap; wings breathe 0.08 x sin(2 pi t / 3.6); sparkle points blink in and out around the crystals (max 8).
+
+TAP REACTION (about 600 ms, ignored while another reaction runs)
+- Common: a squash and stretch hop: root scale.y 1 to 0.92 over 0.1 s, then jump up 0.12 units over 0.2 s with scale.y 1.06, and land over 0.2 s with a small squash and recovery in 0.1 s.
+- Plus a signature extra per beast: Fox ears perk up and tail wags fast; Parrot squawk (jaw opens wide) and wings flap once; Otter flips the coin immediately; Fennec ears point forward and a sound ring spawns at once; Hawk spreads wings wide and screeches (jaw open); Griffin lifts its wings and a golden shimmer sweeps the laurel; Phoenix bursts flame feathers (scale 1.2) and releases 6 embers at once; Dragon crystals flash and the lantern swings.
+- If the sound manager exists: play one small synthesized cue in the same instrument family through its public API only, and never create a second AudioContext. Selecting a beast ("Pilih") plays a short pop with a small sparkle burst in palette colors (reuse the particle pool, at most 12 sparkles) and a 300 ms scale pulse of the card avatar. Selecting a beast must not change any logic; only add the visual and sound cue on top of the existing handler.
+
+PARTICLE LIMITS: at most 40 points per live viewer (hard cap), none under reduced motion, none for locked beasts, none for low-end devices.
+
+------- PART E: BEASTS SCREEN INTEGRATION AND FALLBACKS -------
+
+- Posters in the grid: render each beast once (default 3/4 view, idle pose at t = 0) with the shared renderer into an image (blob URL or data URL), cache in memory and in the existing storage with a version key; render lazily as cards approach the viewport, in batches of at most 2 per animation frame, so the page never freezes. Reserve each card's image size with CSS (aspect-ratio) so there is no layout shift when posters appear. Show a skeleton using the existing tokens while a poster is loading.
+- Active beast card: live viewer (interactive, idle animation, auto-drift, tap reaction). If the live viewer fails or the device is low-end, show the poster.
+- Detail dialog (opened by tapping or pressing Enter on any card): live viewer with drag rotation, the rotate buttons (P9), tap reaction, the Indonesian description of the beast, and the existing close behavior (Escape, close button, focus trap, return focus to the card). For a locked beast the dialog shows the silhouette, the lock seal, and the existing unlock text. Opening the dialog mounts a viewer; closing it disposes it. At most one dialog viewer plus one active-card viewer exist at the same time.
+- Make sure the Beasts page scrolls normally on phones, never remounts when posters finish, never jumps to the top, and never causes layout shift.
+- Add only fields to the beast data (for example modelId); never rename or remove existing fields. Do not touch unlock logic, active-beast storage, or the "Pilih / Aktif / locked" behavior.
+- Fallbacks: no WebGL, lost context, reduced motion (still rotatable only when WebGL works), low-end device, or a failed dynamic import: show posters, or the SVG fallbacks if posters cannot be rendered. Show a small Indonesian note only in the detail dialog ("Pratinjau 3D tidak tersedia di perangkat ini"). The page never goes blank.
+
+------- PART F: AUTOMATED CHECKS, VERIFY, AND REPORT -------
+
+AUTOMATED OR MANUAL-TRACE CHECKS (write a small dev-time self-check function or script if you can run it; otherwise trace by reading and report)
+1. Every one of the 8 builders returns the full rig contract (root, parts, update, tap, setLocked, dispose) and exposes every PART listed for that beast.
+2. Triangle count per beast is under 25,000 (use renderer.info or a geometry count) and the live scene under 150,000.
+3. update() contains no "new THREE." allocations and no geometry changes (search the code for them).
+4. dispose() called twice does not throw; after dispose, renderer.info.memory shows no growing geometries and textures when entering and leaving the Beasts page 10 times.
+5. The number of live canvases and WebGL contexts never exceeds 2 (plus the poster renderer being the same shared renderer).
+6. No listener remains after dispose (list every addEventListener and its matching removal).
+7. Under reduced motion, no idle, no drift, no particles; drag, keyboard, and buttons still rotate.
+
+VERIFY at 320, 375, 412, 768, 1024, and 1440 widths, in portrait and landscape:
+- Posters appear; the active beast animates live; the detail dialog rotates by horizontal drag, by the keyboard arrows, and by the buttons; reset works; inertia and auto-drift feel smooth and stop on touch.
+- Vertical swipes that start on a canvas scroll the page normally; horizontal swipes rotate the model and never scroll the page sideways; the page never jumps to the top.
+- Each of the 8 beasts plays its signature idle animation, its blink, breathing, and its tap reaction; nothing drifts after 5 minutes of idle (rest pose + offset rule); the frame rate stays smooth.
+- Locked silhouettes look locked, rotate slowly by drag, and show no idle animation or particles.
+- Fallbacks: simulate WebGL unavailable, a lost context, reduced motion, and low-memory mode; the page shows posters or SVGs and never goes blank.
+- Tab hidden pauses the loop and returning does not cause a motion jump.
+- Earlier fixes still work: scroll position, map image, mobile menu and top bar, colors, sounds; a full level of 10 questions completes; progress saves; no new console errors; the app builds.
+If you cannot test on a real phone, use browser device emulation and say exactly which items you could NOT verify.
+
+Run the QUALITY GATE. Then write the FINAL REPORT: what was completed per part; the final description of each beast (look, parts, idle animation); the frame rate, poster generation time, and bundle size before and after (what you could measure); ASSUMPTIONS; files created or changed; every new dependency with its reason; Quality Gate results; what was intentionally left untouched; and 10 manual checks I should do on my phone. [STOP]

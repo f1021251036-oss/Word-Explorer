@@ -2,6 +2,7 @@ import { DAILY_LEVEL_LIMIT, type ExplorationRegion, type LevelInfo } from '../da
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import { CloseIcon, LockIcon, PlayIcon, StarIcon } from '../components/ExpeditionIcons';
 import { IsometricWorldMap } from '../components/IsometricWorldMap';
+import { SEASON_THEME_CONFIGS, type SeasonThemeConfig } from '../utils/seasonTheme';
 
 interface MapScreenProps {
   levels: LevelInfo[];
@@ -12,6 +13,7 @@ interface MapScreenProps {
   showFirstTimeGuide: boolean;
   guideStep: number;
   isNextStepChipDismissed: boolean;
+  seasonTheme?: SeasonThemeConfig;
   isRegionUnlocked: (stageNumber: number) => boolean;
   onSelectLevel: (level: LevelInfo | null) => void;
   onSelectRegion: (region: ExplorationRegion | null) => void;
@@ -31,6 +33,7 @@ export function MapScreen({
   showFirstTimeGuide,
   guideStep,
   isNextStepChipDismissed,
+  seasonTheme = SEASON_THEME_CONFIGS.summer,
   isRegionUnlocked,
   onSelectLevel,
   onSelectRegion,
@@ -52,7 +55,10 @@ export function MapScreen({
   );
 
   return (
-    <section className="map-page" aria-label="Peta Petualangan Word Explorer">
+    <section
+      className={`map-page map-page--season-${seasonTheme.id}`}
+      aria-label="Peta Petualangan Word Explorer"
+    >
       <IsometricWorldMap
         levels={levels}
         activeCompanionId={activeCompanionId}
@@ -63,6 +69,55 @@ export function MapScreen({
         totalStars={totalStars}
         completedCount={completedCount}
       />
+
+      {/* Seasonal Ambient Overlay & Festive Holiday Decorations */}
+      <div
+        className={`map-seasonal-decor map-seasonal-decor--${seasonTheme.id}`}
+        aria-hidden="true"
+        data-testid="map_seasonal_decor"
+      >
+        {seasonTheme.isFestive && (
+          <>
+            <div className="map-holiday-garland">
+              {Array.from({ length: 14 }, (_, idx) => (
+                <span
+                  key={idx}
+                  className={`holiday-bulb holiday-bulb--${idx % 4}`}
+                  style={{ animationDelay: `${(idx % 5) * 240}ms` }}
+                />
+              ))}
+            </div>
+            <span className="map-holiday-corner map-holiday-corner--tl">🎄</span>
+            <span className="map-holiday-corner map-holiday-corner--tr">🎁</span>
+          </>
+        )}
+
+        <div className="map-seasonal-particles">
+          {seasonTheme.particles.map((glyph, idx) => (
+            <span
+              key={`${seasonTheme.id}-${idx}`}
+              className="seasonal-particle"
+              style={{
+                left: `${8 + idx * 12}%`,
+                animationDelay: `${idx * 0.85}s`,
+                animationDuration: `${7 + (idx % 4) * 1.6}s`,
+              }}
+            >
+              {glyph}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Subtle Seasonal Badge */}
+      <div
+        className={`map-season-pill ${seasonTheme.isFestive ? 'is-festive' : ''}`}
+        data-testid="seasonal_map_badge"
+        title={seasonTheme.mapBannerSubtitle}
+      >
+        <span aria-hidden="true">{seasonTheme.emoji}</span>
+        <span>{seasonTheme.mapBannerTitle}</span>
+      </div>
 
       {/* Daily Limit Persistent Banner */}
       {isDailyLimitReached && (
