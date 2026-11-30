@@ -33,9 +33,31 @@ import {
 import mapArtworkWebp from '../assets/peta_petualangan_portrait.webp';
 import mapArtworkJpg from '../assets/peta_petualangan_portrait.jpg';
 
+const HEAD_ICON_STORAGE_KEY = 'beastHeadIcon_v1';
+
+function readCachedHeadIconFromStorage(beastId: string): string | null {
+  if (typeof window === 'undefined' || !beastId) return null;
+  try {
+    const raw = window.localStorage.getItem(HEAD_ICON_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const candidate = parsed && typeof parsed === 'object' ? parsed[beastId] : null;
+    if (
+      typeof candidate === 'string' &&
+      (candidate.startsWith('data:image/') || candidate.startsWith('blob:'))
+    ) {
+      return candidate;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
+}
+
 interface IsometricWorldMapProps {
   levels: LevelInfo[];
   activeCompanionId: string;
+  reducedMotion?: boolean;
   isRegionUnlocked: (stageNumber: number) => boolean;
   onLevelClick: (level: LevelInfo) => void;
   onRegionClick: (region: ExplorationRegion) => void;
@@ -54,6 +76,7 @@ function withRetryQuery(url: string, nonce: number): string {
 export function IsometricWorldMap({
   levels,
   activeCompanionId,
+  reducedMotion = false,
   isRegionUnlocked,
   onLevelClick,
   onRegionClick,
@@ -95,10 +118,161 @@ export function IsometricWorldMap({
   const activeLevelId = activeLevel?.id ?? null;
   const activeStageNumber = activeLevel?.stageNumber ?? 1;
 
-  const companionEmoji = useMemo(
-    () => INITIAL_COMPANIONS.find((c) => c.id === activeCompanionId)?.emoji ?? '🦊',
+  const knownCompanion = useMemo(
+    () => INITIAL_COMPANIONS.find((c) => c.id === activeCompanionId) ?? null,
     [activeCompanionId]
   );
+  const companionName = knownCompanion?.name ?? 'Explorer';
+  const companionEmoji = knownCompanion?.emoji ?? '🦊';
+
+  const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setOsReducedMotion(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  const effectiveReducedMotion = Boolean(reducedMotion || osReducedMotion);
+
+  const [headIconState, setHeadIconState] = useState<{
+    url: string | null;
+    previousUrl: string | null;
+    beastId: string;
+    crossFading: boolean;
+  }>(() => ({
+    url: knownCompanion ? readCachedHeadIconFromStorage(activeCompanionId) : null,
+    previousUrl: null,
+    beastId: activeCompanionId,
+    crossFading: false,
+  }));
+  const [isPopAnimating, setIsPopAnimating] = useState(false);
+  const popTimerRef = useRef<number | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
+
+  const commitHeadIcon = useCallback(
+    (targetBeastId: string, nextUrl: string | null) => {
+      setHeadIconState((prev) => {
+        if (prev.url === nextUrl && prev.beastId === targetBeastId) return prev;
+        if (effectiveReducedMotion || !prev.url || !nextUrl || prev.url === nextUrl) {
+          return { url: nextUrl, previousUrl: null, beastId: targetBeastId, crossFading: false };
+        }
+        return { url: nextUrl, previousUrl: prev.url, beastId: targetBeastId, crossFading: true };
+      });
+    },
+    [effectiveReducedMotion]
+  );
+
+  // Trigger pop + cross-fade only when the displayed image actually swaps and reducedMotion is off
+  const prevRenderedUrlRef = useRef<string | null>(headIconState.url);
+  useEffect(() => {
+    const nextUrl = headIconState.url;
+    if (prevRenderedUrlRef.current === nextUrl) return;
+    prevRenderedUrlRef.current = nextUrl;
+
+    if (popTimerRef.current !== null) {
+      window.clearTimeout(popTimerRef.current);
+      popTimerRef.current = null;
+    }
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+
+    if (effectiveReducedMotion || !nextUrl) {
+      setIsPopAnimating(false);
+      return;
+    }
+
+    let raf1 = 0;
+    let raf2 = 0;
+    if (headIconState.previousUrl) {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setHeadIconState((prev) => (prev.crossFading ? { ...prev, crossFading: false } : prev));
+        });
+      });
+      fadeTimerRef.current = window.setTimeout(() => {
+        setHeadIconState((prev) =>
+          prev.previousUrl || prev.crossFading ? { ...prev, previousUrl: null, crossFading: false } : prev
+        );
+        fadeTimerRef.current = null;
+      }, 220);
+    }
+
+    setIsPopAnimating(true);
+    popTimerRef.current = window.setTimeout(() => {
+      setIsPopAnimating(false);
+      popTimerRef.current = null;
+    }, 300);
+
+    return () => {
+      if (raf1) window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [headIconState.url, headIconState.previousUrl, effectiveReducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!knownCompanion) {
+      commitHeadIcon(activeCompanionId, null);
+      return;
+    }
+
+    const cached = readCachedHeadIconFromStorage(activeCompanionId);
+    if (cached) {
+      commitHeadIcon(activeCompanionId, cached);
+      return;
+    }
+
+    let cancelled = false;
+    let delayTimer: number | null = null;
+
+    const loadHeadAfterPaint = async () => {
+      try {
+        const { beastRendererManager } = await import('../beasts3d/rendererManager');
+        const res = await beastRendererManager.getHeadIcon(activeCompanionId);
+        if (!cancelled) {
+          commitHeadIcon(activeCompanionId, res.url || null);
+        }
+      } catch {
+        try {
+          const { getFallbackBeastHeadSvgDataUrl } = await import('../beasts3d/FallbackBeastSvg');
+          const fallback = getFallbackBeastHeadSvgDataUrl(activeCompanionId);
+          if (!cancelled) {
+            commitHeadIcon(activeCompanionId, fallback || null);
+          }
+        } catch {
+          if (!cancelled) {
+            commitHeadIcon(activeCompanionId, null);
+          }
+        }
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      delayTimer = window.setTimeout(() => {
+        void loadHeadAfterPaint();
+      }, 80);
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (delayTimer !== null) window.clearTimeout(delayTimer);
+    };
+  }, [activeCompanionId, commitHeadIcon, knownCompanion]);
 
   // Measure available map stage via ResizeObserver
   useEffect(() => {
@@ -381,6 +555,7 @@ export function IsometricWorldMap({
     <div
       ref={containerRef}
       className={`map-gesture-stage ${isDragging ? 'is-dragging' : ''}`}
+      data-lenis-prevent=""
       tabIndex={0}
       role="region"
       aria-label="Kanvas Peta Petualangan interaktif. Gunakan mouse drag, gulir roda zoom, atau tombol panah keyboard."
@@ -393,7 +568,12 @@ export function IsometricWorldMap({
     >
       {/* Top HUD: Stage Jump Strip + Stars/Progress Pill */}
       <div className="map-hud-top">
-        <div className="map-stage-strip" role="toolbar" aria-label="Lompat cepat ke wilayah peta">
+        <div
+          className="map-stage-strip"
+          role="toolbar"
+          aria-label="Lompat cepat ke wilayah peta"
+          data-lenis-prevent=""
+        >
           {EXPLORATION_REGIONS.map((region) => {
             const unlocked = isRegionUnlocked(region.stageNumber);
             const isCurrent = region.stageNumber === activeStageNumber;
@@ -565,6 +745,10 @@ export function IsometricWorldMap({
                     : isAvailable
                       ? 'map-node-circle--available'
                       : 'map-node-circle--locked'
+                } ${
+                  isAvailable && level.id === activeLevelId && !effectiveReducedMotion
+                    ? 'map-node-circle--pulse'
+                    : ''
                 }`}
               >
                 {level.status === 'LOCKED' ? (
@@ -601,15 +785,77 @@ export function IsometricWorldMap({
             style={{
               left: `${(activeLevel.posX / NATIVE_MAP_WIDTH) * 100}%`,
               top: `calc(${(activeLevel.posY / NATIVE_MAP_HEIGHT) * 100}% - 22px)`,
+              animation: !effectiveReducedMotion && isPopAnimating ? 'explorerPinPop 300ms ease' : undefined,
             }}
             data-testid="adventurer_explorer_pin"
-            aria-hidden="true"
+            aria-label={`Posisi kamu: ${companionName}`}
+            role="img"
           >
-            <div className="explorer-pin-badge">{companionEmoji}</div>
+            <div
+              className="explorer-pin-badge"
+              style={{
+                position: 'relative',
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderRadius: '50%',
+                background: 'var(--color-surface)',
+              }}
+            >
+              {headIconState.previousUrl && !effectiveReducedMotion && (
+                <img
+                  src={headIconState.previousUrl}
+                  alt=""
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    userSelect: 'none',
+                    imageRendering: 'auto',
+                  }}
+                  draggable={false}
+                />
+              )}
+              {headIconState.url ? (
+                <img
+                  src={headIconState.url}
+                  alt={`Posisi kamu: ${companionName}`}
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    userSelect: 'none',
+                    imageRendering: 'auto',
+                    opacity: !effectiveReducedMotion && headIconState.crossFading ? 0 : 1,
+                    transition: effectiveReducedMotion ? 'none' : 'opacity 200ms ease',
+                  }}
+                  draggable={false}
+                />
+              ) : (
+                <span>{companionEmoji}</span>
+              )}
+            </div>
             <div className="explorer-pin-stem" />
           </div>
         )}
       </div>
+
+      {!effectiveReducedMotion && (
+        <style>{`
+          @keyframes explorerPinPop {
+            0% { transform: scale(0.85); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+          }
+        `}</style>
+      )}
 
       {/* Non-blocking Image Load Fallback Banner */}
       {imageStatus === 'error' && (
@@ -663,7 +909,13 @@ export function IsometricWorldMap({
       {/* Bottom-Left Map Legend */}
       <div className="map-legend-anchor">
         {showLegend && (
-          <div className="map-legend-card" data-testid="map_legend_card" role="region" aria-label="Legenda Peta">
+          <div
+            className="map-legend-card"
+            data-testid="map_legend_card"
+            data-lenis-prevent=""
+            role="region"
+            aria-label="Legenda Peta"
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <strong style={{ fontFamily: 'var(--font-display)', fontSize: '0.8rem' }}>
                 LEGENDA PETA

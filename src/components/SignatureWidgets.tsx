@@ -1,24 +1,55 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { m } from 'motion/react';
+import {
+  MAX_CARD_STAGGER,
+  TRAIL_SPRING,
+  getCardStaggerTransition,
+} from '../utils/motionPresets';
 import { CheckmarkIcon } from './ExpeditionIcons';
 
 interface ParchmentDossierCardProps {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
+  motionIndex?: number;
 }
 
 export function ParchmentDossierCard({
   children,
   className = '',
   style,
+  motionIndex,
 }: ParchmentDossierCardProps) {
-  return (
-    <section className={`dossier-card ${className}`.trim()} style={style}>
+  const shouldMotion = typeof motionIndex === 'number' && motionIndex < MAX_CARD_STAGGER;
+  const content = (
+    <>
       <span className="dossier-crosshair dossier-crosshair--tl" aria-hidden="true" />
       <span className="dossier-crosshair dossier-crosshair--tr" aria-hidden="true" />
       <span className="dossier-crosshair dossier-crosshair--bl" aria-hidden="true" />
       <span className="dossier-crosshair dossier-crosshair--br" aria-hidden="true" />
       {children}
+    </>
+  );
+
+  if (shouldMotion) {
+    return (
+      <m.section
+        className={`dossier-card camp-motion-card ${className}`.trim()}
+        style={style}
+        initial={{ opacity: 0, y: 16 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.08 }}
+        transition={getCardStaggerTransition(motionIndex)}
+        whileTap={{ scale: 0.97 }}
+      >
+        {content}
+      </m.section>
+    );
+  }
+
+  return (
+    <section className={`dossier-card ${className}`.trim()} style={style}>
+      {content}
     </section>
   );
 }
@@ -60,15 +91,16 @@ export function HandDrawnWindingTrail({
 }: HandDrawnWindingTrailProps) {
   const count = Math.max(1, totalSteps);
   const clamped = Math.max(0, Math.min(count, completedSteps));
+  const fillRatio = count > 1 ? Math.min(clamped, count - 1) / (count - 1) : 1;
 
   return (
     <div className={`winding-trail ${className}`.trim()} role="img" aria-label={`${clamped} dari ${count} tahap selesai`}>
       <div className="winding-trail__line" aria-hidden="true" />
-      <div
+      <m.div
         className="winding-trail__line-active"
-        style={{
-          width: count > 1 ? `${(Math.min(clamped, count - 1) / (count - 1)) * 100}%` : '100%',
-        }}
+        initial={false}
+        animate={{ scaleX: fillRatio }}
+        transition={TRAIL_SPRING}
         aria-hidden="true"
       />
       <div className="winding-trail__dots">

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { getCardStaggerTransition } from '../utils/motionPresets';
 import {
   BookIcon,
   CheckmarkIcon,
@@ -110,7 +112,7 @@ export function DashboardScreen({
     <div className="app-content-frame">
       <div className="camp-grid">
         {/* 1. Adventurer Dossier Sheet */}
-        <ParchmentDossierCard className="camp-card--dossier">
+        <ParchmentDossierCard className="camp-card--dossier" motionIndex={0}>
           <div className="dossier-profile-row">
             <div className="dossier-avatar-ring">
               <img
@@ -156,10 +158,15 @@ export function DashboardScreen({
         </ParchmentDossierCard>
 
         {/* 2. Signature Dark Expedition Log */}
-        <section
-          className="expedition-log-card"
+        <m.section
+          className="expedition-log-card camp-motion-card"
           data-testid="daily_progress_dashboard_card"
           aria-label="Log Ekspedisi Hari Ini"
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.08 }}
+          transition={getCardStaggerTransition(1)}
+          whileTap={{ scale: 0.97 }}
         >
           <div className="expedition-log-head">
             <div className="expedition-log-title">
@@ -219,10 +226,16 @@ export function DashboardScreen({
               <strong className="log-footer-stage">Level {nextAvailableLevel?.id ?? '1-1'}</strong>
             </div>
           </div>
-        </section>
+        </m.section>
 
         {/* 3. Primary Tactile Signpost CTA (Full-width across grid on desktop/tablet) */}
-        <div className="camp-cta-row">
+        <m.div
+          className="camp-cta-row"
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.08 }}
+          transition={getCardStaggerTransition(2)}
+        >
           <TactileSignpostButton
             onClick={() => onContinueToMap(nextAvailableLevel)}
             label={
@@ -242,10 +255,11 @@ export function DashboardScreen({
             testTag="continue_adventure_button"
             icon={<CompassIcon size={24} />}
           />
-        </div>
+        </m.div>
 
         {/* 4. Streak & Stars Wax Medal Cards */}
         <ParchmentDossierCard
+          motionIndex={3}
           className={`stat-seal-card streak-display-card ${
             isDailyGoalAchieved ? 'is-goal-achieved' : ''
           } ${isStreakBurstActive ? 'is-celebrating' : ''}`}
@@ -281,7 +295,7 @@ export function DashboardScreen({
           )}
         </ParchmentDossierCard>
 
-        <ParchmentDossierCard>
+        <ParchmentDossierCard motionIndex={4}>
           <div className="stat-seal-header">
             <WaxSealBadge size={34} icon={<StarIcon size={16} />} />
             <span className="stat-seal-label">TOTAL BINTANG</span>
@@ -291,7 +305,7 @@ export function DashboardScreen({
         </ParchmentDossierCard>
 
         {/* 5. Expedition World Route */}
-        <ParchmentDossierCard>
+        <ParchmentDossierCard motionIndex={5}>
           <div className="world-route-head">
             <div>
               <h2 className="dossier-card-heading">RUTE DUNIA EKSPEDISI</h2>
@@ -316,7 +330,7 @@ export function DashboardScreen({
         </ParchmentDossierCard>
 
         {/* 6. Active Expedition Cadence / Learning Path Selector */}
-        <ParchmentDossierCard>
+        <ParchmentDossierCard motionIndex={6}>
           <h2 className="dossier-card-heading">JALUR PEMBELAJARAN AKTIF</h2>
           <p className="dossier-subtext" style={{ marginBottom: '10px' }}>
             Pilih jalur belajar sesuai tingkat kemampuanmu:

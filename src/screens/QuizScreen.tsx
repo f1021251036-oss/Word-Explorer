@@ -1,3 +1,5 @@
+import { AnimatePresence, m } from 'motion/react';
+import { EXPEDITION_EASE, TRAIL_SPRING } from '../utils/motionPresets';
 import {
   BackpackIcon,
   BookIcon,
@@ -153,6 +155,8 @@ export function QuizScreen(props: QuizScreenProps) {
     if (!currentQ) return null;
     const totalQuestions = state.questions.length;
     const pct = Math.round(((state.currentQuestionIndex + 1) / Math.max(1, totalQuestions)) * 100);
+    const progressRatio =
+      totalQuestions > 1 ? state.currentQuestionIndex / (totalQuestions - 1) : 1;
     const lockedFirstSlot = Boolean(props.activeSkillEffect?.lockScrambledFirstChar);
 
     const canCheck = (() => {
@@ -235,14 +239,11 @@ export function QuizScreen(props: QuizScreenProps) {
             </div>
             <div className="waypoint-track-bar">
               <div className="waypoint-track-dash" aria-hidden="true" />
-              <div
+              <m.div
                 className="waypoint-track-fill"
-                style={{
-                  width:
-                    totalQuestions > 1
-                      ? `${(state.currentQuestionIndex / (totalQuestions - 1)) * 100}%`
-                      : '100%',
-                }}
+                initial={false}
+                animate={{ scaleX: progressRatio }}
+                transition={TRAIL_SPRING}
                 aria-hidden="true"
               />
               <div className="waypoint-dots-row">
@@ -483,26 +484,56 @@ export function QuizScreen(props: QuizScreenProps) {
           </div>
 
           {/* Immediate Feedback Card */}
-          {state.isAnswerChecked && (
-            <div
-              className={`quiz-feedback-card ${state.isAnswerCorrect ? 'is-correct' : 'is-wrong'}`}
-              role="status"
-            >
-              <div className="quiz-feedback-head">
-                {state.isAnswerCorrect ? <CheckmarkIcon size={20} /> : <CrossIcon size={20} />}
-                <strong>
+          <AnimatePresence mode="wait">
+            {state.isAnswerChecked && (
+              <m.div
+                key={`feedback-${state.currentQuestionIndex}-${state.isAnswerCorrect ? 'ok' : 'wrong'}`}
+                className={`quiz-feedback-card ${state.isAnswerCorrect ? 'is-correct' : 'is-wrong'}`}
+                role="status"
+                initial={
+                  state.isAnswerCorrect
+                    ? { opacity: 0, scale: 0.95 }
+                    : { opacity: 0, x: 0 }
+                }
+                animate={
+                  state.isAnswerCorrect
+                    ? { opacity: 1, scale: [0.95, 1.02, 1] }
+                    : { opacity: 1, x: [0, -6, 6, -4, 4, 0] }
+                }
+                exit={{ opacity: 0 }}
+                transition={
+                  state.isAnswerCorrect
+                    ? { duration: 0.24, ease: EXPEDITION_EASE }
+                    : { duration: 0.3, ease: 'easeInOut' }
+                }
+              >
+                <div className="quiz-feedback-head">
+                  {state.isAnswerCorrect ? (
+                    <m.span
+                      style={{ display: 'inline-flex', alignItems: 'center' }}
+                      initial={{ scale: 0.55 }}
+                      animate={{ scale: [0.55, 1.2, 1] }}
+                      transition={{ duration: 0.24, ease: EXPEDITION_EASE }}
+                    >
+                      <CheckmarkIcon size={20} />
+                    </m.span>
+                  ) : (
+                    <CrossIcon size={20} />
+                  )}
+                  <strong>
+                    {state.isAnswerCorrect
+                      ? 'Langkah Tepat Terverifikasi!'
+                      : 'Analisis Jalur Kurang Tepat!'}
+                  </strong>
+                </div>
+                <p className="quiz-feedback-body">
                   {state.isAnswerCorrect
-                    ? 'Langkah Tepat Terverifikasi!'
-                    : 'Analisis Jalur Kurang Tepat!'}
-                </strong>
-              </div>
-              <p className="quiz-feedback-body">
-                {state.isAnswerCorrect
-                  ? currentQ.explanation
-                  : currentQ.failureFeedback ?? currentQ.explanation}
-              </p>
-            </div>
-          )}
+                    ? currentQ.explanation
+                    : currentQ.failureFeedback ?? currentQ.explanation}
+                </p>
+              </m.div>
+            )}
+          </AnimatePresence>
 
           {/* Action CTA */}
           <div className="quiz-action-footer">
@@ -589,19 +620,38 @@ export function QuizScreen(props: QuizScreenProps) {
                 stateClass = 'is-selected';
               }
               return (
-                <button
+                <m.button
                   key={opt}
                   type="button"
                   disabled={state.isRemedialChecked}
                   className={`quiz-option-btn ${stateClass}`}
                   onClick={() => props.onSelectRemedialOption(opt)}
                   data-testid={`remedial_option_${idx}`}
+                  animate={
+                    state.isRemedialChecked && isSelected && !state.isRemedialCorrect
+                      ? { x: [0, -6, 6, -4, 4, 0] }
+                      : { x: 0 }
+                  }
+                  transition={{ duration: 0.3, ease: 'easeInOut' }}
                 >
                   <span className={`option-letter ${isSelected ? 'is-selected' : ''}`}>
                     {String.fromCharCode(65 + idx)}
                   </span>
                   <span className="quiz-option-label">{opt}</span>
-                </button>
+                  {state.isRemedialChecked && isRight && (
+                    <m.span
+                      style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--color-on-success)', flexShrink: 0 }}
+                      initial={{ scale: 0.6, opacity: 0 }}
+                      animate={{ scale: [0.6, 1.18, 1], opacity: 1 }}
+                      transition={{ duration: 0.24 }}
+                    >
+                      <CheckmarkIcon size={18} />
+                    </m.span>
+                  )}
+                  {state.isRemedialChecked && isSelected && !state.isRemedialCorrect && (
+                    <CrossIcon size={18} style={{ color: 'var(--color-error-text)', flexShrink: 0 }} />
+                  )}
+                </m.button>
               );
             })}
           </div>
@@ -655,9 +705,27 @@ export function QuizScreen(props: QuizScreenProps) {
             {[0, 1, 2].map((idx) => {
               const earned = idx < state.starsAwarded;
               return (
-                <span key={idx} className={`celebration-star-pip ${earned ? 'is-earned' : ''}`}>
+                <m.span
+                  key={idx}
+                  className={`celebration-star-pip ${earned ? 'is-earned' : ''}`}
+                  initial={
+                    earned
+                      ? { opacity: 0, scale: 0.45, y: 6 }
+                      : { opacity: 0.65, scale: 0.92 }
+                  }
+                  animate={
+                    earned
+                      ? { opacity: 1, scale: [0.45, 1.18, 1], y: 0 }
+                      : { opacity: 0.65, scale: 1 }
+                  }
+                  transition={{
+                    duration: 0.32,
+                    delay: 0.14 + idx * 0.14,
+                    ease: EXPEDITION_EASE,
+                  }}
+                >
                   <StarIcon size={26} filled={earned} />
-                </span>
+                </m.span>
               );
             })}
           </div>

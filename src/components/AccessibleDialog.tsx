@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { DIALOG_TRANSITION } from '../utils/motionPresets';
 import { CloseIcon } from './ExpeditionIcons';
 
 interface AccessibleDialogProps {
@@ -84,42 +86,55 @@ export function AccessibleDialog({
     };
   }, [open]);
 
-  if (!open) return null;
-
   return (
-    <div
-      className={`dialog-backdrop ${solidBackdrop ? 'dialog-backdrop--solid' : ''}`}
-      role="presentation"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={panelRef}
-        className="dialog-panel"
-        style={{ maxWidth: `${maxWidthPx}px` }}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={resolvedLabelledBy}
-        tabIndex={-1}
-      >
-        {title && (
-          <div className="dialog-header">
-            <h2 id={resolvedLabelledBy} className="dialog-title">
-              {title}
-            </h2>
-            <button
-              type="button"
-              className="dialog-close-btn"
-              aria-label="Tutup dialog"
-              onClick={onClose}
-            >
-              <CloseIcon size={18} />
-            </button>
-          </div>
-        )}
-        {children}
-      </div>
-    </div>
+    <AnimatePresence>
+      {open && (
+        <m.div
+          key="accessible-dialog-backdrop"
+          className={`dialog-backdrop ${solidBackdrop ? 'dialog-backdrop--solid' : ''}`}
+          role="presentation"
+          data-lenis-prevent=""
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={DIALOG_TRANSITION}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <m.div
+            ref={panelRef}
+            className="dialog-panel"
+            style={{ maxWidth: `${maxWidthPx}px` }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={resolvedLabelledBy}
+            tabIndex={-1}
+            data-lenis-prevent=""
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={DIALOG_TRANSITION}
+          >
+            {title && (
+              <div className="dialog-header">
+                <h2 id={resolvedLabelledBy} className="dialog-title">
+                  {title}
+                </h2>
+                <button
+                  type="button"
+                  className="dialog-close-btn"
+                  aria-label="Tutup dialog"
+                  onClick={onClose}
+                >
+                  <CloseIcon size={18} />
+                </button>
+              </div>
+            )}
+            {children}
+          </m.div>
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }

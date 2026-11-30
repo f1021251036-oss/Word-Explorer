@@ -1,3 +1,8 @@
+import {
+  canLevelSupportPictureTap,
+  getDrawableWordsInLevel,
+  isWordDrawable,
+} from './drawableWords';
 import type { LearningPath, QuestionType } from './models';
 import {
   getTopicForLevel,
@@ -38,7 +43,10 @@ export function shuffleWithRng<T>(items: readonly T[], rng: () => number = Math.
 }
 
 export function getIconKeyForWord(word: string): string {
-  const w = word.toLowerCase();
+  const w = word.trim().toLowerCase();
+  if (isWordDrawable(w)) {
+    return w;
+  }
   if (
     ['compass', 'guide', 'bearing', 'direction', 'north', 'south', 'east', 'west', 'latitude', 'meridian', 'zenith'].includes(
       w
@@ -373,12 +381,21 @@ export function generateTenQuestionsForLevel(
   const lvlIdx = (stage - 1) * 10 + (level - 1);
   const hintsEnabled = !(stage === 5 && level == 10);
 
-  const recPermutations: QuestionType[][] = [
-    ['PICTURE_TAP', 'MULTIPLE_CHOICE', 'TRUE_OR_FALSE', 'DRAG_AND_MATCH'],
-    ['MULTIPLE_CHOICE', 'DRAG_AND_MATCH', 'PICTURE_TAP', 'TRUE_OR_FALSE'],
-    ['TRUE_OR_FALSE', 'PICTURE_TAP', 'DRAG_AND_MATCH', 'MULTIPLE_CHOICE'],
-    ['DRAG_AND_MATCH', 'TRUE_OR_FALSE', 'MULTIPLE_CHOICE', 'PICTURE_TAP'],
-  ];
+  const supportsPictureTap = canLevelSupportPictureTap(v);
+
+  const recPermutations: QuestionType[][] = supportsPictureTap
+    ? [
+        ['PICTURE_TAP', 'MULTIPLE_CHOICE', 'MEMORY_FLIP', 'DRAG_AND_MATCH'],
+        ['MULTIPLE_CHOICE', 'DRAG_AND_MATCH', 'PICTURE_TAP', 'MEMORY_FLIP'],
+        ['MEMORY_FLIP', 'PICTURE_TAP', 'DRAG_AND_MATCH', 'MULTIPLE_CHOICE'],
+        ['DRAG_AND_MATCH', 'MEMORY_FLIP', 'MULTIPLE_CHOICE', 'PICTURE_TAP'],
+      ]
+    : [
+        ['DRAG_AND_MATCH', 'MULTIPLE_CHOICE', 'MEMORY_FLIP', 'DRAG_AND_MATCH'],
+        ['MULTIPLE_CHOICE', 'DRAG_AND_MATCH', 'MEMORY_FLIP', 'DRAG_AND_MATCH'],
+        ['MEMORY_FLIP', 'DRAG_AND_MATCH', 'MEMORY_FLIP', 'MULTIPLE_CHOICE'],
+        ['DRAG_AND_MATCH', 'MEMORY_FLIP', 'MULTIPLE_CHOICE', 'DRAG_AND_MATCH'],
+      ];
 
   const manPermutations: QuestionType[][] = [
     ['CATEGORY_SORT', 'WORD_HUNT', 'SCRAMBLED_LETTERS', 'SENTENCE_BUILDER'],
@@ -396,12 +413,28 @@ export function generateTenQuestionsForLevel(
   const manTypes = [...manPermutations[lvlIdx % manPermutations.length]];
   const prodTypes = [...prodPermutations[lvlIdx % prodPermutations.length]];
 
+  const orderedVocab = [...v];
+  if (supportsPictureTap) {
+    const ptIdx = recTypes.indexOf('PICTURE_TAP');
+    if (ptIdx !== -1 && !isWordDrawable(orderedVocab[ptIdx].word)) {
+      const candidateIndices = [0, 1, 2, 3, 8, 9, 4, 5, 6, 7];
+      const swapIdx = candidateIndices.find(
+        (idx) => idx !== ptIdx && isWordDrawable(orderedVocab[idx].word)
+      );
+      if (swapIdx !== undefined) {
+        const tmp = orderedVocab[ptIdx];
+        orderedVocab[ptIdx] = orderedVocab[swapIdx];
+        orderedVocab[swapIdx] = tmp;
+      }
+    }
+  }
+
   for (let i = 0; i < 4; i += 1) {
     const qType = manTypes[i];
-    const word = v[4 + i].word;
+    const word = orderedVocab[4 + i].word;
     if (qType === 'WORD_HUNT' && word.length > 8) {
       const swapIdx = [0, 1, 2, 3].find(
-        (j) => j !== i && v[4 + j].word.length <= 8 && manTypes[j] !== 'WORD_HUNT'
+        (j) => j !== i && orderedVocab[4 + j].word.length <= 8 && manTypes[j] !== 'WORD_HUNT'
       );
       if (swapIdx !== undefined) {
         const tmp = manTypes[i];
@@ -413,10 +446,13 @@ export function generateTenQuestionsForLevel(
 
   for (let i = 0; i < 4; i += 1) {
     const qType = manTypes[i];
-    const word = v[4 + i].word;
+    const word = orderedVocab[4 + i].word;
     if (qType === 'SCRAMBLED_LETTERS' && word.length < 4) {
       const swapIdx = [0, 1, 2, 3].find(
-        (j) => j !== i && v[4 + j].word.length >= 4 && manTypes[j] !== 'SCRAMBLED_LETTERS'
+        (j) =>
+          j !== i &&
+          orderedVocab[4 + j].word.length >= 4 &&
+          manTypes[j] !== 'SCRAMBLED_LETTERS'
       );
       if (swapIdx !== undefined) {
         const tmp = manTypes[i];
@@ -429,7 +465,7 @@ export function generateTenQuestionsForLevel(
   const allTypes: QuestionType[] = [...recTypes, ...manTypes, ...prodTypes];
 
   return Array.from({ length: 10 }, (_, i): Question => {
-    const target = v[i];
+    const target = orderedVocab[i];
     const qType = allTypes[i];
     const qNum = i + 1;
     const qId = `q_${path}_s${stage}_l${level}_${qNum}`;
@@ -438,7 +474,9 @@ export function generateTenQuestionsForLevel(
 
     switch (qType) {
       case 'MULTIPLE_CHOICE': {
-        const distractors = shuffleWithRng(v.filter((item) => item.word !== target.word))
+        const distractors = shuffleWithRng(
+          orderedVocab.filter((item) => item.word !== target.word)
+        )
           .slice(0, 3)
           .map((item) => item.word);
         const options = shuffleWithRng([...distractors, target.word]);
@@ -459,58 +497,71 @@ export function generateTenQuestionsForLevel(
       }
 
       case 'PICTURE_TAP': {
-        const otherVocabs = shuffleWithRng(v.filter((item) => item.word !== target.word)).slice(0, 3);
+        const drawablePool = getDrawableWordsInLevel(orderedVocab).filter(
+          (item) => item.word !== target.word
+        );
+        const otherVocabs = shuffleWithRng(drawablePool).slice(0, 3);
         const optsList = shuffleWithRng([target, ...otherVocabs]);
         const pictureOptions: PictureOption[] = optsList.map((item, idx) => ({
           id: `opt_${idx + 1}`,
-          vectorIconKey: getIconKeyForWord(item.word),
-          label: `${item.word} (${item.indonesian})`,
+          vectorIconKey: item.word.trim().toLowerCase(),
+          label: item.word,
         }));
-        const correctLabel = `${target.word} (${target.indonesian})`;
         return {
           id: qId,
           type: 'PICTURE_TAP',
-          prompt: `Ketuk spesimen petualangan untuk konsep: '${target.englishDef}':`,
+          prompt: `Ketuk gambar yang sesuai untuk istilah: '${target.englishDef}':`,
           subText: clue1,
           targetWord: target.word,
           options: [],
           pictureOptions,
-          correctAnswer: correctLabel,
+          correctAnswer: target.word,
           clue: clue1,
           clue2,
+          rootHint: target.rootHint,
           hintsEnabled,
           explanation: `'${target.word}' adalah ${target.indonesian}. Definisi: ${target.englishDef}.`,
         };
       }
 
-      case 'TRUE_OR_FALSE': {
-        const isTrue = (lvlIdx + i) % 2 === 0;
-        const wrongWord = v.find((item) => item.word !== target.word) ?? v[0];
-        const statement = isTrue
-          ? `"${target.exampleSentence}"`
-          : `"Istilah '${target.word}' dalam log ekspedisi diartikan sebagai: '${wrongWord.englishDef}'"`;
-        const explanation = isTrue
-          ? `Pernyataan BENAR. '${target.word}' berarti '${target.indonesian}'. ${target.englishDef}.`
-          : `Pernyataan SALAH. '${target.word}' sebenarnya berarti '${target.indonesian}' (${target.englishDef}).`;
+      case 'MEMORY_FLIP': {
+        const startIdx = (i * 2 + 4) % orderedVocab.length;
+        const rotated = [
+          ...orderedVocab.slice(startIdx),
+          ...orderedVocab.slice(0, startIdx),
+        ].filter((item) => item.word !== target.word);
+        const others = rotated.slice(0, 2);
+        const pairVocabs = [target, ...others];
+        const matchingPairs: Record<string, string> = {};
+        for (const item of pairVocabs) {
+          matchingPairs[item.word] = item.indonesian;
+        }
         return {
           id: qId,
-          type: 'TRUE_OR_FALSE',
-          prompt: 'Tentukan kebenaran pernyataan log petualangan berikut:',
-          subText: statement,
+          type: 'MEMORY_FLIP',
+          prompt: `Buka kartu memori dan pasangkan istilah wilayah '${topic.topicTitle}' dengan artinya:`,
+          subText: 'Cocokkan semua 3 pasang kartu untuk menyelesaikan tantangan',
           targetWord: target.word,
           options: [],
-          isStatementTrue: isTrue,
-          correctAnswer: isTrue ? 'BENAR' : 'SALAH',
+          matchingPairs,
+          correctAnswer: pairVocabs.map((m) => `${m.word} -> ${m.indonesian}`).join(', '),
           clue: clue1,
           clue2,
           rootHint: target.rootHint,
           hintsEnabled,
-          explanation,
+          explanation:
+            'Semua pasangan kartu berhasil ditemukan: ' +
+            pairVocabs.map((m) => `'${m.word}' = '${m.indonesian}'`).join('; '),
         };
       }
 
       case 'DRAG_AND_MATCH': {
-        const others = v.filter((item) => item.word !== target.word).slice(0, 2);
+        const startIdx = (i * 2 + 1) % orderedVocab.length;
+        const rotated = [
+          ...orderedVocab.slice(startIdx),
+          ...orderedVocab.slice(0, startIdx),
+        ].filter((item) => item.word !== target.word);
+        const others = rotated.slice(0, 2);
         const matchVocabs = [target, ...others];
         const matchingPairs: Record<string, string> = {};
         for (const item of matchVocabs) {

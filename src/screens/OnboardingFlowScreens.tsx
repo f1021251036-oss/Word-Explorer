@@ -99,7 +99,7 @@ export function QuestionnaireScreen({
             </span>
           </div>
           <div className="flow-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="flow-progress-fill" style={{ width: `${pct}%` }} />
+            <div className="flow-progress-fill" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
         </header>
 
@@ -255,7 +255,7 @@ export function DiagnosticScreen({
             </span>
           </div>
           <div className="flow-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="flow-progress-fill flow-progress-fill--leaf" style={{ width: `${pct}%` }} />
+            <div className="flow-progress-fill flow-progress-fill--leaf" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
         </header>
 

@@ -58,7 +58,7 @@ export const ACTIVE_LEVEL_QUESTION_TYPES: QuestionType[] = [
   'CATEGORY_SORT',
   'SCRAMBLED_LETTERS',
   'SENTENCE_BUILDER',
-  'TRUE_OR_FALSE',
+  'MEMORY_FLIP',
   'WORD_HUNT',
 ];
 
@@ -89,7 +89,7 @@ const ALL_ACTIVE_TYPES: QuestionType[] = [
   'SCRAMBLED_LETTERS',
   'WORD_UNSCRAMBLE',
   'SENTENCE_BUILDER',
-  'TRUE_OR_FALSE',
+  'MEMORY_FLIP',
   'WORD_HUNT',
 ];
 
@@ -135,10 +135,10 @@ export const BEAST_SKILLS_CONFIG: BeastSkillConfig[] = [
     descriptionId: 'Membacakan kata atau kalimat dengan suara bahasa Inggris (tanpa membocorkan isi).',
     mechanic: 'AUDIO_ASSIST',
     applicableScope: 'question',
-    applicableTypes: ['LISTEN_AND_TYPE', 'MULTIPLE_CHOICE', 'TRUE_OR_FALSE', 'FILL_BLANK'],
+    applicableTypes: ['LISTEN_AND_TYPE', 'MULTIPLE_CHOICE', 'FILL_BLANK'],
     usesPerLevel: -1,
     cooldownMs: 2000,
-    typeNamesId: 'Dengar & Ketik, Pilihan Ganda, Benar/Salah, Isi Rumpang',
+    typeNamesId: 'Dengar & Ketik, Pilihan Ganda, Isi Rumpang',
     iconKey: 'echo',
   },
   {
@@ -163,10 +163,10 @@ export const BEAST_SKILLS_CONFIG: BeastSkillConfig[] = [
     descriptionId: 'Menampilkan contoh kalimat dari Lexicon dengan kata target disensor (_____).',
     mechanic: 'MASKED_EXAMPLE',
     applicableScope: 'question',
-    applicableTypes: ['MULTIPLE_CHOICE', 'PICTURE_TAP', 'TRUE_OR_FALSE', 'DRAG_AND_MATCH', 'FILL_BLANK'],
+    applicableTypes: ['MULTIPLE_CHOICE', 'PICTURE_TAP', 'DRAG_AND_MATCH', 'FILL_BLANK'],
     usesPerLevel: 2,
     cooldownMs: 0,
-    typeNamesId: 'Pilihan Ganda, Ketuk Gambar, Benar/Salah, Cocokkan Kata, Isi Rumpang',
+    typeNamesId: 'Pilihan Ganda, Ketuk Gambar, Cocokkan Kata, Isi Rumpang',
     iconKey: 'coin',
   },
   {
@@ -247,10 +247,10 @@ export const BEAST_SKILLS_CONFIG: BeastSkillConfig[] = [
     descriptionId: 'Menampilkan asal akar kata Latin/Yunani atau awalan tanpa terjemahannya.',
     mechanic: 'ROOT_CLUE',
     applicableScope: 'question',
-    applicableTypes: ['MULTIPLE_CHOICE', 'TRUE_OR_FALSE', 'FILL_BLANK'],
+    applicableTypes: ['MULTIPLE_CHOICE', 'FILL_BLANK'],
     usesPerLevel: 2,
     cooldownMs: 0,
-    typeNamesId: 'Pilihan Ganda, Benar/Salah, Isi Rumpang',
+    typeNamesId: 'Pilihan Ganda, Isi Rumpang',
     iconKey: 'root',
   },
   {

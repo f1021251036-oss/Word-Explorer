@@ -763,13 +763,17 @@ class BeastRendererManager {
     beastId: string,
     sizePx = 256
   ): Promise<{ url: string; source: 'cache' | 'rendered' | 'svg' | 'old icon'; reason?: string }> {
+    if (!beastId || !KNOWN_HEAD_BEAST_IDS.has(beastId)) {
+      return { url: '', source: 'old icon', reason: 'unknown beast' };
+    }
+
     this.hydrateHeadIconStorage();
     if (this.memoryHeadIconCache.has(beastId)) {
       return { url: this.memoryHeadIconCache.get(beastId)!, source: 'cache' };
     }
 
     const caps = getBeastCapabilities(false);
-    if (!caps.hasWebGL) {
+    if (!caps.hasWebGL || caps.isLowEnd || caps.fallbackReason === 'context-lost') {
       const svgUrl = getFallbackBeastHeadSvgDataUrl(beastId);
       return {
         url: svgUrl,
@@ -793,20 +797,23 @@ class BeastRendererManager {
       const scene = this.scene!;
       const camera = this.camera!;
 
+      const prevPixelRatio = renderer.getPixelRatio();
       const prevWidth = renderer.domElement.width;
       const prevHeight = renderer.domElement.height;
       const prevAspect = camera.aspect;
       const prevCamPos = camera.position.clone();
       const prevCamRot = camera.rotation.clone();
+      const prevRimHex = this.rimLight ? this.rimLight.color.getHex() : null;
 
       const cfg =
         BEAST_HEAD_CONFIG[beastId] ?? {
-          cameraDistance: 2.1,
-          targetOffsetY: 0.35,
+          cameraDistance: 2.35,
+          targetOffsetY: 0.4,
           yaw: 0.28,
         };
 
       let dataUrl = '';
+      let rig: BeastModelRig | null = null;
       try {
         renderer.setPixelRatio(1);
         renderer.setSize(sizePx, sizePx, false);
@@ -815,11 +822,12 @@ class BeastRendererManager {
         camera.lookAt(0, cfg.targetOffsetY, 0);
         camera.updateProjectionMatrix();
 
-        const rig = buildBeastModel(THREE, beastId, false);
+        const currentRig = buildBeastModel(THREE, beastId, false);
+        rig = currentRig;
 
         // Isolate head: hide body, limbs, pedestal, props, particles
-        const headGroup = rig.headGroup;
-        rig.root.traverse((obj) => {
+        const headGroup = currentRig.headGroup;
+        currentRig.root.traverse((obj) => {
           let isHead = false;
           let curr: THREE_NS.Object3D | null = obj;
           while (curr) {
@@ -829,31 +837,38 @@ class BeastRendererManager {
             }
             curr = curr.parent;
           }
-          if (!isHead && obj !== rig.root && obj !== headGroup.parent) {
+          if (!isHead && obj !== currentRig.root && obj !== headGroup.parent) {
             if ((obj as THREE_NS.Mesh).isMesh || (obj as THREE_NS.Points).isPoints) {
               obj.visible = false;
             }
           }
         });
 
-        rig.root.rotation.y = cfg.yaw;
-        rig.update(0, 0.016, 0, 0, true);
+        currentRig.root.rotation.y = cfg.yaw;
+        currentRig.update(0, 0.016, 0, 0, true);
 
         if (this.rimLight) {
           this.rimLight.color.set(getPaletteColor('honey'));
         }
 
-        scene.add(rig.root);
+        scene.add(currentRig.root);
         renderer.render(scene, camera);
         dataUrl = renderer.domElement.toDataURL('image/png');
-        scene.remove(rig.root);
-        rig.dispose();
       } finally {
+        if (rig) {
+          scene.remove(rig.root);
+          rig.dispose();
+        }
+        renderer.setPixelRatio(prevPixelRatio);
         renderer.setSize(prevWidth, prevHeight, false);
         camera.aspect = prevAspect;
         camera.position.copy(prevCamPos);
         camera.rotation.copy(prevCamRot);
         camera.updateProjectionMatrix();
+        if (this.rimLight && prevRimHex !== null) {
+          this.rimLight.color.setHex(prevRimHex);
+        }
+        this.scheduleIdleDisposeIfUnused();
       }
 
       if (dataUrl) {
@@ -906,15 +921,26 @@ export interface BeastHeadFramingConfig {
   yaw: number;
 }
 
+export const KNOWN_HEAD_BEAST_IDS = new Set([
+  'fox',
+  'parrot',
+  'otter',
+  'fennec',
+  'hawk',
+  'griffin',
+  'phoenix',
+  'dragon',
+]);
+
 export const BEAST_HEAD_CONFIG: Record<string, BeastHeadFramingConfig> = {
-  fox: { cameraDistance: 2.1, targetOffsetY: 0.38, yaw: 0.28 },
-  parrot: { cameraDistance: 2.05, targetOffsetY: 0.38, yaw: 0.26 },
-  otter: { cameraDistance: 1.95, targetOffsetY: 0.32, yaw: 0.25 },
-  fennec: { cameraDistance: 2.45, targetOffsetY: 0.44, yaw: 0.22 },
-  hawk: { cameraDistance: 2.1, targetOffsetY: 0.38, yaw: 0.28 },
-  griffin: { cameraDistance: 2.25, targetOffsetY: 0.40, yaw: 0.26 },
-  phoenix: { cameraDistance: 2.5, targetOffsetY: 0.38, yaw: 0.22 },
-  dragon: { cameraDistance: 2.2, targetOffsetY: 0.38, yaw: 0.26 },
+  fox: { cameraDistance: 2.55, targetOffsetY: 0.45, yaw: 0.28 },
+  parrot: { cameraDistance: 2.2, targetOffsetY: 0.43, yaw: 0.26 },
+  otter: { cameraDistance: 2.3, targetOffsetY: 0.34, yaw: 0.25 },
+  fennec: { cameraDistance: 3.0, targetOffsetY: 0.48, yaw: 0.22 },
+  hawk: { cameraDistance: 2.15, targetOffsetY: 0.4, yaw: 0.28 },
+  griffin: { cameraDistance: 2.2, targetOffsetY: 0.36, yaw: 0.26 },
+  phoenix: { cameraDistance: 2.45, targetOffsetY: 0.41, yaw: 0.22 },
+  dragon: { cameraDistance: 2.3, targetOffsetY: 0.44, yaw: 0.26 },
 };
 
 export const HEAD_ICON_STORAGE_KEY = 'beastHeadIcon_v1';

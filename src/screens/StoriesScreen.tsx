@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import {
+  MAX_CARD_STAGGER,
+  POPOVER_TRANSITION,
+  getCardStaggerTransition,
+} from '../utils/motionPresets';
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import {
   CheckmarkIcon,
@@ -115,23 +121,12 @@ export function StoriesScreen({
       </header>
 
       <div className="lore-grid">
-        {ADVENTURE_STORIES.map((story) => {
+        {ADVENTURE_STORIES.map((story, idx) => {
           const isUnlocked = isRegionUnlocked(story.stageNumber);
           const isDone = isUnlocked && completedStoryIds.has(story.id);
           const prevRegion = getPreviousRegionName(story.stageNumber);
-
-          return (
-            <button
-              key={story.id}
-              type="button"
-              disabled={!isUnlocked}
-              aria-disabled={!isUnlocked}
-              className={`lore-card ${!isUnlocked ? 'is-locked' : isDone ? 'is-completed' : ''}`}
-              data-testid={`story_card_${story.id}`}
-              onClick={() => {
-                if (isUnlocked) onOpenStory(story);
-              }}
-            >
+          const cardBody = (
+            <>
               <div className="lore-card-top">
                 <span className="lore-region-tag">{story.region}</span>
                 <span className="lore-level-badge">Level {story.level}</span>
@@ -162,6 +157,45 @@ export function StoriesScreen({
                   </span>
                 </div>
               )}
+            </>
+          );
+
+          if (idx < MAX_CARD_STAGGER) {
+            return (
+              <m.button
+                key={story.id}
+                type="button"
+                disabled={!isUnlocked}
+                aria-disabled={!isUnlocked}
+                className={`lore-card ${!isUnlocked ? 'is-locked' : isDone ? 'is-completed' : ''}`}
+                data-testid={`story_card_${story.id}`}
+                onClick={() => {
+                  if (isUnlocked) onOpenStory(story);
+                }}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.08 }}
+                transition={getCardStaggerTransition(idx)}
+                whileTap={isUnlocked ? { scale: 0.97 } : undefined}
+              >
+                {cardBody}
+              </m.button>
+            );
+          }
+
+          return (
+            <button
+              key={story.id}
+              type="button"
+              disabled={!isUnlocked}
+              aria-disabled={!isUnlocked}
+              className={`lore-card ${!isUnlocked ? 'is-locked' : isDone ? 'is-completed' : ''}`}
+              data-testid={`story_card_${story.id}`}
+              onClick={() => {
+                if (isUnlocked) onOpenStory(story);
+              }}
+            >
+              {cardBody}
             </button>
           );
         })}
@@ -453,7 +487,7 @@ function StoryReaderModal({
         Ketuk kata bergaris bawah untuk melihat arti kosakata Lexicon.
       </p>
 
-      <div className="story-paragraphs" data-testid="story_paragraphs_container">
+      <div className="story-paragraphs" data-testid="story_paragraphs_container" data-lenis-prevent="">
         {tokenizedParagraphs.map((segments, pIdx) => (
           <p key={pIdx} className="story-paragraph">
             {segments.map((seg, sIdx) => {
@@ -480,65 +514,73 @@ function StoryReaderModal({
         ))}
       </div>
 
-      {selectedVocab && (
-        <div
-          ref={wordCardRef}
-          className="story-vocab-popover"
-          role="dialog"
-          aria-label={`Kartu kosakata ${selectedVocab.item.word}`}
-          data-testid="story_vocab_card"
-        >
-          <div className="story-vocab-popover-head">
-            <div>
-              <strong className="story-vocab-popover-word">{selectedVocab.item.word}</strong>
-              {selectedVocab.item.pronunciation && (
-                <span className="story-vocab-popover-phonetic">
-                  {' '}
-                  {selectedVocab.item.pronunciation}
-                </span>
-              )}
-              {selectedVocab.item.partOfSpeech && (
-                <span className="story-vocab-popover-pos">
-                  {' '}
-                  • {selectedVocab.item.partOfSpeech}
-                </span>
-              )}
+      <AnimatePresence>
+        {selectedVocab && (
+          <m.div
+            key={selectedVocab.item.id}
+            ref={wordCardRef}
+            className="story-vocab-popover"
+            role="dialog"
+            aria-label={`Kartu kosakata ${selectedVocab.item.word}`}
+            data-testid="story_vocab_card"
+            data-lenis-prevent=""
+            initial={{ opacity: 0, scale: 0.96, y: 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 4 }}
+            transition={POPOVER_TRANSITION}
+          >
+            <div className="story-vocab-popover-head">
+              <div>
+                <strong className="story-vocab-popover-word">{selectedVocab.item.word}</strong>
+                {selectedVocab.item.pronunciation && (
+                  <span className="story-vocab-popover-phonetic">
+                    {' '}
+                    {selectedVocab.item.pronunciation}
+                  </span>
+                )}
+                {selectedVocab.item.partOfSpeech && (
+                  <span className="story-vocab-popover-pos">
+                    {' '}
+                    • {selectedVocab.item.partOfSpeech}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="story-vocab-popover-close"
+                aria-label="Tutup kartu kata"
+                onClick={closeVocabCard}
+              >
+                <CloseIcon size={18} />
+              </button>
             </div>
+
+            <p className="story-vocab-popover-meaning">
+              <strong>Arti:</strong> {selectedVocab.item.indonesian}
+            </p>
+
+            {selectedVocab.item.exampleSentence && (
+              <div className="story-vocab-popover-example">
+                <p>&ldquo;{selectedVocab.item.exampleSentence}&rdquo;</p>
+                {selectedVocab.item.exampleTranslation && (
+                  <p className="story-vocab-popover-example-id">
+                    {selectedVocab.item.exampleTranslation}
+                  </p>
+                )}
+              </div>
+            )}
+
             <button
               type="button"
-              className="story-vocab-popover-close"
-              aria-label="Tutup kartu kata"
-              onClick={closeVocabCard}
+              className="btn btn--secondary story-vocab-audio-btn"
+              onClick={() => onSpeakWord(selectedVocab.item.word)}
             >
-              <CloseIcon size={18} />
+              <VolumeUpIcon size={18} />
+              <span>Dengar Pelafalan</span>
             </button>
-          </div>
-
-          <p className="story-vocab-popover-meaning">
-            <strong>Arti:</strong> {selectedVocab.item.indonesian}
-          </p>
-
-          {selectedVocab.item.exampleSentence && (
-            <div className="story-vocab-popover-example">
-              <p>&ldquo;{selectedVocab.item.exampleSentence}&rdquo;</p>
-              {selectedVocab.item.exampleTranslation && (
-                <p className="story-vocab-popover-example-id">
-                  {selectedVocab.item.exampleTranslation}
-                </p>
-              )}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="btn btn--secondary story-vocab-audio-btn"
-            onClick={() => onSpeakWord(selectedVocab.item.word)}
-          >
-            <VolumeUpIcon size={18} />
-            <span>Dengar Pelafalan</span>
-          </button>
-        </div>
-      )}
+          </m.div>
+        )}
+      </AnimatePresence>
 
       {/* Indonesian Summary Below the Story */}
       <section className="story-summary-card" aria-label="Ringkasan cerita bahasa Indonesia">

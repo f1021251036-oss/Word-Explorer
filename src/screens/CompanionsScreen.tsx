@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { m } from 'motion/react';
+import { MAX_CARD_STAGGER, getCardStaggerTransition } from '../utils/motionPresets';
 import { BeastDetailDialog } from '../components/BeastDetailDialog';
 import { CheckmarkIcon, FlameIcon, LockIcon } from '../components/ExpeditionIcons';
 import { SkillIcon } from '../components/SkillIcons';
 import { BeastStageCanvas } from '../beasts3d/BeastStageCanvas';
 import { beastRendererManager } from '../beasts3d/rendererManager';
-import { getBeastCapabilities } from '../beasts3d/capabilities';
-import { soundManager } from '../utils/sound';
 import type { CompanionAnimal } from '../data/models';
 import { getSkillsForBeast } from '../skills/skillsConfig';
 
@@ -50,10 +50,6 @@ export function CompanionsScreen({
     } catch {}
   };
 
-  const [statuses, setStatuses] = useState(() => beastRendererManager.getBeastStatuses());
-  const [behaviors, setBehaviors] = useState(() => beastRendererManager.getBeastBehaviorStatuses());
-  const caps = useMemo(() => getBeastCapabilities(effectiveReducedMotion), [effectiveReducedMotion]);
-
   // Lazily batch-render cached 3D posters once per mount/season without blocking scroll
   useEffect(() => {
     const batch = companions.map((c) => ({
@@ -62,20 +58,6 @@ export function CompanionsScreen({
     }));
     beastRendererManager.requestPosterBatch(batch, effectiveReducedMotion);
   }, [companions, effectiveReducedMotion]);
-
-  useEffect(() => {
-    const update = () => {
-      setStatuses(beastRendererManager.getBeastStatuses());
-      setBehaviors(beastRendererManager.getBeastBehaviorStatuses());
-    };
-    const unsub = beastRendererManager.subscribePosters(update);
-    const timer = window.setInterval(update, 250);
-    update();
-    return () => {
-      unsub();
-      window.clearInterval(timer);
-    };
-  }, []);
 
   const detailCompanion = useMemo(
     () => companions.find((c) => c.id === detailBeastId) ?? null,
@@ -150,19 +132,13 @@ export function CompanionsScreen({
       </div>
 
       <div className="beasts-grid">
-        {companions.map((companion) => {
+        {companions.map((companion, idx) => {
           const isEquipped = companion.id === activeCompanionId;
           const isUnlocked = companion.isUnlocked;
           const skills = getSkillsForBeast(companion.id);
 
-          return (
-            <article
-              key={companion.id}
-              className={`beast-card ${isEquipped ? 'is-equipped' : ''} ${
-                !isUnlocked ? 'is-locked' : ''
-              }`}
-              data-testid={`companion_${companion.id}`}
-            >
+          const cardInner = (
+            <>
               <button
                 type="button"
                 className="beast-card-inspect-btn"
@@ -264,170 +240,40 @@ export function CompanionsScreen({
                   </div>
                 )}
               </div>
+            </>
+          );
+
+          if (idx < MAX_CARD_STAGGER) {
+            return (
+              <m.article
+                key={companion.id}
+                className={`beast-card ${isEquipped ? 'is-equipped' : ''} ${
+                  !isUnlocked ? 'is-locked' : ''
+                }`}
+                data-testid={`companion_${companion.id}`}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.08 }}
+                transition={getCardStaggerTransition(idx)}
+                whileTap={{ scale: 0.97 }}
+              >
+                {cardInner}
+              </m.article>
+            );
+          }
+
+          return (
+            <article
+              key={companion.id}
+              className={`beast-card ${isEquipped ? 'is-equipped' : ''} ${
+                !isUnlocked ? 'is-locked' : ''
+              }`}
+              data-testid={`companion_${companion.id}`}
+            >
+              {cardInner}
             </article>
           );
         })}
-      </div>
-
-      <div
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          background: 'var(--ink)',
-          color: 'var(--cream)',
-          padding: '8px 12px',
-          fontSize: '0.68rem',
-          zIndex: 999,
-          borderTop: '2px solid var(--honey)',
-          maxHeight: '190px',
-          overflowY: 'auto',
-          fontFamily: 'monospace',
-          boxShadow: '0 -4px 16px rgba(0,0,0,0.3)',
-        }}
-        data-testid="beasts3d_debug_panel"
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '6px',
-            marginBottom: 6,
-            fontWeight: 'bold',
-          }}
-        >
-          <span>
-            BEASTS3D DEBUG | WebGL: {caps.hasWebGL ? 'yes' : 'no'} | Gerakan hidup:{' '}
-            {!effectiveReducedMotion ? 'aktif' : 'nonaktif'} | Audio:{' '}
-            {soundManager.getAudioStatus()}
-          </span>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            <button
-              type="button"
-              style={{
-                background: 'var(--honey)',
-                color: 'var(--ink)',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '3px 8px',
-                fontSize: '0.68rem',
-                cursor: 'pointer',
-                fontWeight: 'bold',
-              }}
-              onClick={() =>
-                beastRendererManager.triggerEpisodeNow(
-                  detailCompanion?.id ?? activeCompanionId
-                )
-              }
-            >
-              Putar idle sekarang ({detailCompanion?.name ?? 'Aktif'})
-            </button>
-            <button
-              type="button"
-              style={{
-                background: 'rgba(255,255,255,0.2)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '3px 8px',
-                fontSize: '0.68rem',
-                cursor: 'pointer',
-              }}
-              onClick={() =>
-                beastRendererManager.testSound(
-                  detailCompanion?.id ?? activeCompanionId,
-                  'tap'
-                )
-              }
-            >
-              Tes suara tap
-            </button>
-            <button
-              type="button"
-              style={{
-                background: 'rgba(255,255,255,0.2)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '3px 8px',
-                fontSize: '0.68rem',
-                cursor: 'pointer',
-              }}
-              onClick={() =>
-                beastRendererManager.testSound(
-                  detailCompanion?.id ?? activeCompanionId,
-                  'idle'
-                )
-              }
-            >
-              Tes suara idle
-            </button>
-          </div>
-        </div>
-        {caps.fallbackReason && (
-          <div style={{ color: 'var(--terracotta)', marginBottom: 4 }}>
-            Fallback error/reason: {caps.fallbackReason}
-          </div>
-        )}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-            gap: '4px',
-          }}
-        >
-          {companions.map((c) => {
-            const st = statuses[c.id];
-            const bh = behaviors[c.id];
-            const countdown =
-              bh?.state === 'REST'
-                ? `${Math.max(0, Math.ceil(15 - (bh.stillnessSec ?? 0)))}s`
-                : '0s';
-            return (
-              <div
-                key={c.id}
-                style={{
-                  background: 'rgba(255,255,255,0.06)',
-                  padding: '3px 6px',
-                  borderRadius: '3px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <strong>{c.name}</strong>
-                  <span style={{ color: 'var(--honey)' }}>{st?.mode ?? 'unmounted'}</span>
-                </div>
-                <div style={{ opacity: 0.85, fontSize: '0.64rem' }}>
-                  Alasan: {st?.reason ?? 'waiting'}
-                </div>
-                <div style={{ opacity: 0.85, fontSize: '0.64rem' }}>
-                  State:{' '}
-                  <span
-                    style={{
-                      color:
-                        bh?.state === 'EPISODE'
-                          ? 'var(--honey)'
-                          : bh?.state === 'REACTION'
-                          ? 'var(--terracotta)'
-                          : 'inherit',
-                      fontWeight: bh?.state !== 'REST' ? 'bold' : 'normal',
-                    }}
-                  >
-                    {bh?.state ?? 'REST'}
-                  </span>{' '}
-                  | Ep in: {countdown}
-                </div>
-                {bh?.lastSoundInfo && (
-                  <div style={{ opacity: 0.75, fontSize: '0.62rem' }}>
-                    Suara: {bh.lastSoundInfo}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
       </div>
 
       <BeastDetailDialog

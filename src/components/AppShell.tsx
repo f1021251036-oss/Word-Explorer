@@ -1,4 +1,13 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   LEARNING_PATH_META,
   canAccessPath,
@@ -6,6 +15,7 @@ import {
   type NavTab,
   type UserProfile,
 } from '../data/models';
+import { PILL_SPRING, POPOVER_TRANSITION } from '../utils/motionPresets';
 import { getTabHref } from '../utils/router';
 import {
   BeastPawIcon,
@@ -74,6 +84,72 @@ export function AppShell({
   const [tierOpen, setTierOpen] = useState(false);
   const tierWrapperRef = useRef<HTMLDivElement>(null);
   const sidebarTierRef = useRef<HTMLDivElement>(null);
+  const bottombarRef = useRef<HTMLElement>(null);
+  const [pillState, setPillState] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    visible: boolean;
+  } | null>(null);
+
+  const measureBottomPill = useCallback(() => {
+    const bar = bottombarRef.current;
+    if (!bar) return;
+    const barRect = bar.getBoundingClientRect();
+    if (barRect.width <= 0 || barRect.height <= 0) return;
+
+    const activePill = bar.querySelector<HTMLElement>(
+      `[data-tab="${currentTab}"] .bottombar-icon-pill`
+    );
+    if (!activePill) {
+      setPillState((prev) => (prev ? { ...prev, visible: false } : null));
+      return;
+    }
+
+    const pillRect = activePill.getBoundingClientRect();
+    if (pillRect.width <= 0 || pillRect.height <= 0) return;
+
+    const next = {
+      x: pillRect.left - barRect.left,
+      y: pillRect.top - barRect.top,
+      width: pillRect.width,
+      height: pillRect.height,
+      visible: true,
+    };
+
+    setPillState((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.x - next.x) < 0.5 &&
+        Math.abs(prev.y - next.y) < 0.5 &&
+        Math.abs(prev.width - next.width) < 0.5 &&
+        Math.abs(prev.height - next.height) < 0.5 &&
+        prev.visible === next.visible
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [currentTab]);
+
+  useLayoutEffect(() => {
+    measureBottomPill();
+    const bar = bottombarRef.current;
+    if (!bar) return;
+
+    window.addEventListener('resize', measureBottomPill);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => measureBottomPill());
+      observer.observe(bar);
+    }
+
+    return () => {
+      window.removeEventListener('resize', measureBottomPill);
+      observer?.disconnect();
+    };
+  }, [measureBottomPill]);
 
   useEffect(() => {
     if (!tierOpen) return;
@@ -97,60 +173,73 @@ export function AppShell({
     };
   }, [tierOpen]);
 
-  const renderTierMenu = () => {
-    if (!tierOpen) return null;
+  const renderTierMenu = (menuKey: string) => {
     const paths: LearningPath[] = ['LOW', 'MIDDLE', 'HIGH'];
     return (
-      <div className="tier-menu" role="menu" aria-label="Pilih jalur belajar">
-        <div className="tier-menu-header">
-          <span className="tier-menu-kicker">PILIH JALUR BELAJAR</span>
-          <span className="tier-menu-sub">Sesuaikan tingkat kosakata &amp; bahasa pengantar</span>
-        </div>
-        {paths.map((pathCode) => {
-          const meta = LEARNING_PATH_META[pathCode];
-          const isCurrent = selectedPath === pathCode;
-          const isUnlocked = canAccessPath(profile.initialPath, pathCode);
-          return (
-            <button
-              key={pathCode}
-              type="button"
-              role="menuitemradio"
-              aria-checked={isCurrent}
-              disabled={!isUnlocked}
-              data-testid={`tier_option_${pathCode.toLowerCase()}`}
-              className={`tier-option-btn ${
-                isCurrent ? 'is-active' : isUnlocked ? 'is-available' : 'is-locked'
-              }`}
-              onClick={() => {
-                if (!isUnlocked) return;
-                onSelectPath(pathCode);
-                setTierOpen(false);
-              }}
-            >
-              <div>
-                <span className="tier-option-title">{meta.title}</span>
-                <span className="tier-option-desc">{meta.uiLanguage}</span>
-              </div>
-              <div className="tier-option-badges">
-                <span
-                  className={`pill-badge ${
-                    isCurrent
-                      ? 'pill-badge--active'
-                      : isUnlocked
-                        ? 'pill-badge--available'
-                        : 'pill-badge--locked'
+      <AnimatePresence>
+        {tierOpen && (
+          <m.div
+            key={menuKey}
+            className="tier-menu"
+            role="menu"
+            aria-label="Pilih jalur belajar"
+            data-lenis-prevent=""
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -4 }}
+            transition={POPOVER_TRANSITION}
+          >
+            <div className="tier-menu-header">
+              <span className="tier-menu-kicker">PILIH JALUR BELAJAR</span>
+              <span className="tier-menu-sub">Sesuaikan tingkat kosakata &amp; bahasa pengantar</span>
+            </div>
+            {paths.map((pathCode) => {
+              const meta = LEARNING_PATH_META[pathCode];
+              const isCurrent = selectedPath === pathCode;
+              const isUnlocked = canAccessPath(profile.initialPath, pathCode);
+              return (
+                <button
+                  key={pathCode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={isCurrent}
+                  disabled={!isUnlocked}
+                  data-testid={`tier_option_${pathCode.toLowerCase()}`}
+                  className={`tier-option-btn ${
+                    isCurrent ? 'is-active' : isUnlocked ? 'is-available' : 'is-locked'
                   }`}
+                  onClick={() => {
+                    if (!isUnlocked) return;
+                    onSelectPath(pathCode);
+                    setTierOpen(false);
+                  }}
                 >
-                  {isCurrent && <CheckmarkIcon size={12} />}
-                  {!isUnlocked && <LockIcon size={12} />}
-                  {isCurrent ? 'Aktif' : isUnlocked ? 'Tersedia' : 'Terkunci'}
-                </span>
-                <span className="pill-badge pill-badge--cefr">{meta.cefrLabel}</span>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+                  <div>
+                    <span className="tier-option-title">{meta.title}</span>
+                    <span className="tier-option-desc">{meta.uiLanguage}</span>
+                  </div>
+                  <div className="tier-option-badges">
+                    <span
+                      className={`pill-badge ${
+                        isCurrent
+                          ? 'pill-badge--active'
+                          : isUnlocked
+                            ? 'pill-badge--available'
+                            : 'pill-badge--locked'
+                      }`}
+                    >
+                      {isCurrent && <CheckmarkIcon size={12} />}
+                      {!isUnlocked && <LockIcon size={12} />}
+                      {isCurrent ? 'Aktif' : isUnlocked ? 'Tersedia' : 'Terkunci'}
+                    </span>
+                    <span className="pill-badge pill-badge--cefr">{meta.cefrLabel}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </m.div>
+        )}
+      </AnimatePresence>
     );
   };
 
@@ -190,7 +279,7 @@ export function AppShell({
             <span className="tier-chip-label">{selectedPath}</span>
             <ChevronDownIcon size={16} className={`tier-chevron ${tierOpen ? 'is-open' : ''}`} />
           </button>
-          {renderTierMenu()}
+          {renderTierMenu('topbar-tier-menu')}
         </div>
 
         <div className="topbar-actions">
@@ -232,7 +321,7 @@ export function AppShell({
       </header>
 
       {/* Tablet Compact Rail (600px+) & Desktop Left Sidebar (1024px+) */}
-      <aside className="app-sidebar" aria-label="Navigasi utama">
+      <aside className="app-sidebar" aria-label="Navigasi utama" data-lenis-prevent="">
         <div className="sidebar-top-group">
           <div className="sidebar-brand">
             <div className="sidebar-logo-mark" aria-hidden="true">
@@ -260,7 +349,7 @@ export function AppShell({
               </span>
               <ChevronDownIcon size={16} className={`tier-chevron ${tierOpen ? 'is-open' : ''}`} />
             </button>
-            {renderTierMenu()}
+            {renderTierMenu('sidebar-tier-menu')}
           </div>
         </div>
 
@@ -335,7 +424,28 @@ export function AppShell({
       </main>
 
       {/* Phone & Short-Landscape Bottom Navigation */}
-      <nav className="app-bottombar" aria-label="Navigasi bawah">
+      <nav
+        ref={bottombarRef}
+        className={`app-bottombar ${pillState ? 'has-pill-indicator' : ''}`}
+        aria-label="Navigasi bawah"
+      >
+        {pillState && (
+          <m.span
+            className="bottombar-floating-pill"
+            aria-hidden="true"
+            initial={false}
+            animate={{
+              x: pillState.x,
+              y: pillState.y,
+              opacity: pillState.visible ? 1 : 0,
+            }}
+            transition={PILL_SPRING}
+            style={{
+              width: `${pillState.width}px`,
+              height: `${pillState.height}px`,
+            }}
+          />
+        )}
         {NAV_ITEMS.map((item) => {
           const isActive = currentTab === item.id;
           return (

@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { POPOVER_TRANSITION } from '../utils/motionPresets';
 import {
   CheckmarkIcon,
   CompassIcon,
   CrossIcon,
   LockIcon,
-  renderPictureTapIcon,
   ResetIcon,
   ScrollIcon,
   SoundIcon,
 } from './ExpeditionIcons';
+import { PictureTapArtwork } from './pictureTap/PictureTapArtwork';
 import { ParchmentDossierCard } from './SignatureWidgets';
 import { javaStringHashCode, shuffleWithRng } from '../data/questionGenerator';
 import type { PictureOption, Question } from '../data/vocabCatalog';
@@ -64,18 +66,28 @@ function ClueDrawer({
         </span>
       </button>
 
-      {clueStep > 0 && (
-        <div className="clue-box">
-          <p>
-            <strong>Petunjuk Fungsi:</strong> {clue1}
-          </p>
-          {clueStep >= 2 && (
-            <p style={{ marginTop: '6px' }}>
-              <strong>Detail Tambahan:</strong> {clue2}
+      <AnimatePresence>
+        {clueStep > 0 && (
+          <m.div
+            key={`clue-${clueStep}`}
+            className="clue-box"
+            data-lenis-prevent=""
+            initial={{ opacity: 0, scale: 0.97, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: -4 }}
+            transition={POPOVER_TRANSITION}
+          >
+            <p>
+              <strong>Petunjuk Fungsi:</strong> {clue1}
             </p>
-          )}
-        </div>
-      )}
+            {clueStep >= 2 && (
+              <p style={{ marginTop: '6px' }}>
+                <strong>Detail Tambahan:</strong> {clue2}
+              </p>
+            )}
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -119,7 +131,7 @@ export function DragAndMatchRenderer({
   );
 
   return (
-    <div className="quiz-block">
+    <div className="quiz-block" data-lenis-prevent="">
       <p className="quiz-instruction">
         Seret kata Inggris ke artinya (mouse) atau ketuk berpasangan (sentuh/keyboard):
       </p>
@@ -427,7 +439,7 @@ export function SentenceBuilderRenderer({
   }, [availableChips, firstHintToken]);
 
   return (
-    <div className="quiz-block">
+    <div className="quiz-block" data-lenis-prevent="">
       <p className="quiz-instruction">
         Seret atau ketuk kepingan kata berurutan untuk menyusun kalimat ekspedisi:
       </p>
@@ -610,10 +622,10 @@ export function PictureTapRenderer({
   onSelectOption: (label: string) => void;
 }) {
   const options: PictureOption[] = question.pictureOptions ?? [
-    { id: 'opt_compass', vectorIconKey: 'compass', label: 'Navigational Compass' },
-    { id: 'opt_tree', vectorIconKey: 'tree', label: 'Woodland Pine Tree' },
-    { id: 'opt_tent', vectorIconKey: 'tent', label: 'Explorer Camp Tent' },
-    { id: 'opt_map', vectorIconKey: 'map', label: 'Surveyor Route Map' },
+    { id: 'opt_compass', vectorIconKey: 'compass', label: 'Compass' },
+    { id: 'opt_tree', vectorIconKey: 'tree', label: 'Tree' },
+    { id: 'opt_tent', vectorIconKey: 'tent', label: 'Tent' },
+    { id: 'opt_map', vectorIconKey: 'map', label: 'Map' },
   ];
   const eliminatedSet = useMemo(
     () => new Set(skillEffect?.eliminatedOptions ?? []),
@@ -636,25 +648,36 @@ export function PictureTapRenderer({
           stateClass = 'is-selected';
         }
         return (
-          <button
+          <m.button
             key={opt.id}
             type="button"
             disabled={isAnswerChecked || isEliminated}
             className={`picture-tap-card ${stateClass}`}
             onClick={() => onSelectOption(opt.label)}
             data-testid={`picture_option_${idx}`}
+            animate={
+              isAnswerChecked && isSelected && !isAnswerCorrect
+                ? { x: [0, -6, 6, -4, 4, 0] }
+                : { x: 0 }
+            }
+            transition={{ duration: 0.3, ease: 'easeInOut' }}
           >
             <span className={`picture-tap-icon ${isSelected ? 'is-selected' : ''}`}>
-              {renderPictureTapIcon(opt.vectorIconKey, 34)}
+              <PictureTapArtwork iconKey={opt.vectorIconKey} label={opt.label} size={52} />
             </span>
             <span className="picture-tap-label">{opt.label}</span>
             {isEliminated && (
               <span className="state-tag state-tag--wrong">Dieliminasi</span>
             )}
             {isAnswerChecked && isRight && (
-              <span className="state-tag state-tag--correct">
+              <m.span
+                className="state-tag state-tag--correct"
+                initial={{ scale: 0.65, opacity: 0 }}
+                animate={{ scale: [0.65, 1.16, 1], opacity: 1 }}
+                transition={{ duration: 0.24 }}
+              >
                 <CheckmarkIcon size={12} /> Benar
-              </span>
+              </m.span>
             )}
             {isAnswerChecked && isSelected && !isAnswerCorrect && (
               <span className="state-tag state-tag--wrong">
@@ -666,7 +689,7 @@ export function PictureTapRenderer({
                 <CheckmarkIcon size={12} /> Dipilih
               </span>
             )}
-          </button>
+          </m.button>
         );
       })}
     </div>
@@ -706,7 +729,7 @@ export function CategorySortRenderer({
   const unassigned = allWords.filter((w) => !assignments[w]);
 
   return (
-    <div className="quiz-block">
+    <div className="quiz-block" data-lenis-prevent="">
       <p className="quiz-instruction">
         Seret kata ke kantung survei (mouse) atau ketuk kata lalu ketuk kantung tujuan:
       </p>
@@ -908,18 +931,33 @@ export function TrueFalseRenderer({
       stateClass = 'is-selected';
     }
     return (
-      <button
+      <m.button
         type="button"
         disabled={isAnswerChecked}
         className={`tf-btn ${stateClass}`}
         onClick={() => onSelectTrueFalse(val)}
         data-testid={testId}
+        animate={
+          isAnswerChecked && isSelected && !isAnswerCorrect
+            ? { x: [0, -6, 6, -4, 4, 0] }
+            : { x: 0 }
+        }
+        transition={{ duration: 0.3, ease: 'easeInOut' }}
       >
-        {isAnswerChecked && isRight && <CheckmarkIcon size={18} />}
+        {isAnswerChecked && isRight && (
+          <m.span
+            style={{ display: 'inline-flex', alignItems: 'center' }}
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: [0.6, 1.18, 1], opacity: 1 }}
+            transition={{ duration: 0.24 }}
+          >
+            <CheckmarkIcon size={18} />
+          </m.span>
+        )}
         {isAnswerChecked && isSelected && !isAnswerCorrect && <CrossIcon size={18} />}
         {!isAnswerChecked && isSelected && <CheckmarkIcon size={18} />}
         <span>{label}</span>
-      </button>
+      </m.button>
     );
   };
 
@@ -988,7 +1026,7 @@ export function WordHuntRenderer({
   );
 
   return (
-    <div className="quiz-block quiz-block--centered">
+    <div className="quiz-block quiz-block--centered" data-lenis-prevent="">
       <div className="word-hunt-status">
         <span>
           Kata Terpilih:{' '}
@@ -1109,13 +1147,19 @@ export function SentenceCompletionRenderer({
           stateClass = 'is-selected';
         }
         return (
-          <button
+          <m.button
             key={opt}
             type="button"
             disabled={isAnswerChecked || isEliminated}
             className={`quiz-option-btn ${stateClass}`}
             onClick={() => onOptionSelected(opt)}
             data-testid={`quiz_option_${idx}`}
+            animate={
+              isAnswerChecked && isSelected && !isAnswerCorrect
+                ? { x: [0, -6, 6, -4, 4, 0] }
+                : { x: 0 }
+            }
+            transition={{ duration: 0.3, ease: 'easeInOut' }}
           >
             <span className={`option-letter ${isSelected ? 'is-selected' : ''}`}>
               {String.fromCharCode(65 + idx)}
@@ -1130,12 +1174,19 @@ export function SentenceCompletionRenderer({
               </span>
             )}
             {isAnswerChecked && isRight && (
-              <CheckmarkIcon size={18} style={{ color: 'var(--color-on-success)', flexShrink: 0 }} />
+              <m.span
+                style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--color-on-success)', flexShrink: 0 }}
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: [0.6, 1.18, 1], opacity: 1 }}
+                transition={{ duration: 0.24 }}
+              >
+                <CheckmarkIcon size={18} />
+              </m.span>
             )}
             {isAnswerChecked && isSelected && !isAnswerCorrect && (
               <CrossIcon size={18} style={{ color: 'var(--color-error-text)', flexShrink: 0 }} />
             )}
-          </button>
+          </m.button>
         );
       })}
     </div>

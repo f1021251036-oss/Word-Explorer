@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { POPOVER_TRANSITION } from '../utils/motionPresets';
 import { HelpIcon } from './ExpeditionIcons';
 import { SkillIcon } from './SkillIcons';
 import { BeastStageCanvas } from '../beasts3d/BeastStageCanvas';
@@ -111,24 +113,36 @@ export function QuizSkillBar({
         })}
       </div>
 
-      {infoSkill && (
-        <div className="quiz-skill-info-popover" role="region" aria-label={`Detail ${infoSkill.nameId}`}>
-          <div className="quiz-skill-info-top">
-            <strong>{infoSkill.nameId}</strong>
-            <button
-              type="button"
-              className="quiz-skill-info-close"
-              onClick={() => setInfoSkill(null)}
-            >
-              Tutup
-            </button>
-          </div>
-          <p className="quiz-skill-info-desc">{infoSkill.descriptionId}</p>
-          <p className="quiz-skill-info-types">
-            <strong>Berlaku untuk:</strong> {infoSkill.typeNamesId}
-          </p>
-        </div>
-      )}
+      <AnimatePresence>
+        {infoSkill && (
+          <m.div
+            key={infoSkill.id}
+            className="quiz-skill-info-popover"
+            role="region"
+            aria-label={`Detail ${infoSkill.nameId}`}
+            data-lenis-prevent=""
+            initial={{ opacity: 0, scale: 0.96, y: -4 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -4 }}
+            transition={POPOVER_TRANSITION}
+          >
+            <div className="quiz-skill-info-top">
+              <strong>{infoSkill.nameId}</strong>
+              <button
+                type="button"
+                className="quiz-skill-info-close"
+                onClick={() => setInfoSkill(null)}
+              >
+                Tutup
+              </button>
+            </div>
+            <p className="quiz-skill-info-desc">{infoSkill.descriptionId}</p>
+            <p className="quiz-skill-info-types">
+              <strong>Berlaku untuk:</strong> {infoSkill.typeNamesId}
+            </p>
+          </m.div>
+        )}
+      </AnimatePresence>
 
       {(activeEffect?.bannerText || statusMessage) && (
         <div

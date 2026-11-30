@@ -123,6 +123,20 @@ a {
   overflow: hidden;
 }
 
+.route-transition-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.route-transition-stage--map {
+  flex: 1 1 0;
+  height: 100%;
+  overflow: hidden;
+}
+
 .app-content-frame {
   width: 100%;
   max-width: var(--content-max-w);
@@ -144,7 +158,21 @@ a {
   box-shadow: 0 -4px 16px color-mix(in srgb, var(--color-shadow-hard) 32%, transparent);
 }
 
+.bottombar-floating-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--color-selected);
+  border: 1.5px solid var(--color-outline);
+  box-shadow: var(--shadow-hard-sm);
+}
+
 .bottombar-link {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -163,6 +191,8 @@ a {
 }
 
 .bottombar-icon-pill {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -191,6 +221,13 @@ a {
   color: var(--color-on-selected);
   border-color: var(--color-outline);
   box-shadow: var(--shadow-hard-sm);
+}
+
+.app-bottombar.has-pill-indicator .bottombar-link.is-active .bottombar-icon-pill {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-on-selected);
 }
 
 .bottombar-label {
@@ -1280,26 +1317,34 @@ a {
 }
 
 .map-node-circle--available {
+  position: relative;
   width: 40px;
   height: 40px;
   background: var(--color-current);
   color: var(--color-on-current);
   border: 2px solid var(--color-outline);
   font-size: 0.78rem;
+}
+
+.map-node-circle--pulse::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2.5px solid var(--color-current);
+  pointer-events: none;
   animation: map-node-pulse 1.9s ease-in-out infinite;
 }
 
 @keyframes map-node-pulse {
-  0%,
-  100% {
-    box-shadow:
-      var(--shadow-hard-sm),
-      0 0 0 0 color-mix(in srgb, var(--color-current) 65%, transparent);
+  0% {
+    opacity: 0.75;
+    transform: scale(1);
   }
-  50% {
-    box-shadow:
-      var(--shadow-hard-sm),
-      0 0 0 8px color-mix(in srgb, var(--color-current) 0%, transparent);
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.34);
   }
 }
 
@@ -1348,7 +1393,7 @@ a {
 }
 
 .map-region-pill:active {
-  transform: translate(-50%, calc(-50% + 2px));
+  transform: translate(-50%, -50%) scale(0.97);
   box-shadow: none;
 }
 
@@ -2007,11 +2052,11 @@ a {
 .winding-trail__line-active {
   position: absolute;
   left: 8px;
+  right: 8px;
   height: 4px;
-  max-width: calc(100% - 16px);
   border-radius: 999px;
   background: var(--color-success-strong);
-  transition: width 220ms ease;
+  transform-origin: left center;
 }
 
 .winding-trail__dots {
@@ -2081,7 +2126,7 @@ a {
 }
 
 .signpost-btn:not(:disabled):active {
-  transform: translateY(2px);
+  transform: scale(0.97);
   box-shadow: var(--shadow-hard-sm);
 }
 
@@ -2625,7 +2670,7 @@ a {
   height: 10px;
   border-radius: 999px;
   background: var(--color-locked-soft);
-  transition: width 180ms ease, background-color 180ms ease;
+  transition: background-color 180ms ease, transform 180ms ease;
 }
 
 .onboarding-dot.is-active {
@@ -2697,10 +2742,12 @@ a {
 }
 
 .flow-progress-fill {
+  width: 100%;
   height: 100%;
   border-radius: 999px;
   background: var(--color-primary);
-  transition: width 220ms ease;
+  transform-origin: left center;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .flow-progress-fill--leaf {
@@ -4825,11 +4872,11 @@ a {
 .waypoint-track-fill {
   position: absolute;
   left: 6px;
+  right: 6px;
   height: 4px;
-  max-width: calc(100% - 12px);
   border-radius: 999px;
   background: var(--color-success-strong);
-  transition: width 200ms ease;
+  transform-origin: left center;
 }
 
 .waypoint-dots-row {
@@ -5284,11 +5331,19 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
   border-radius: 14px;
   background: var(--color-paper-alt);
   color: var(--color-surface);
+}
+
+.picture-tap-svg {
+  display: block;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
 }
 
 .picture-tap-icon.is-selected {
@@ -6267,4 +6322,94 @@ a {
     transform: scale(1.09);
   }
 }
+
+/* =========================================================
+   SECTION 6: MOTION HOVER LIFT & SHARED TAP FEEDBACK
+   ========================================================= */
+.vocab-card,
+.beast-card,
+.camp-motion-card {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vocab-card:hover,
+  .lore-card:not(:disabled):hover,
+  .beast-card:hover,
+  .camp-motion-card:hover {
+    transform: translateY(-3px);
+  }
+}
+
+.vocab-card:active,
+.beast-card:active {
+  transform: scale(0.97);
+}
+
+.btn:not(:disabled),
+.icon-btn:not(:disabled),
+.tier-chip-btn:not(:disabled),
+.stage-jump-btn:not(:disabled),
+.map-legend-btn:not(:disabled),
+.map-dock-btn:not(:disabled),
+.quiz-option-btn:not(:disabled),
+.quiz-listen-badge:not(:disabled),
+.clue-toggle-btn:not(:disabled),
+.quiz-reset-btn:not(:disabled),
+.word-hunt-reset:not(:disabled),
+.filter-chip:not(:disabled),
+.speak-btn:not(:disabled),
+.learned-toggle-btn:not(:disabled),
+.picture-tap-card:not(:disabled),
+.tf-btn:not(:disabled),
+.match-card:not(:disabled),
+.scramble-tile:not(:disabled),
+.sentence-chip:not(:disabled),
+.memory-card:not(:disabled),
+.listen-big-btn:not(:disabled),
+.flow-option-card:not(:disabled),
+.diag-option-card:not(:disabled),
+.story-option-btn:not(:disabled),
+.path-selector-btn:not(:disabled),
+.dialog-close-btn:not(:disabled),
+.quiz-skill-btn:not(:disabled),
+.quiz-skill-info-btn:not(:disabled),
+.story-vocab-popover-close:not(:disabled),
+.lore-card:not(:disabled) {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, border-color 140ms ease;
+}
+
+.btn:not(:disabled):active,
+.icon-btn:not(:disabled):active,
+.tier-chip-btn:not(:disabled):active,
+.stage-jump-btn:not(:disabled):active,
+.map-legend-btn:not(:disabled):active,
+.map-dock-btn:not(:disabled):active,
+.quiz-option-btn:not(:disabled):active,
+.quiz-listen-badge:not(:disabled):active,
+.clue-toggle-btn:not(:disabled):active,
+.quiz-reset-btn:not(:disabled):active,
+.word-hunt-reset:not(:disabled):active,
+.filter-chip:not(:disabled):active,
+.speak-btn:not(:disabled):active,
+.learned-toggle-btn:not(:disabled):active,
+.picture-tap-card:not(:disabled):active,
+.tf-btn:not(:disabled):active,
+.match-card:not(:disabled):active,
+.scramble-tile:not(:disabled):active,
+.sentence-chip:not(:disabled):active,
+.memory-card:not(:disabled):active,
+.listen-big-btn:not(:disabled):active,
+.flow-option-card:not(:disabled):active,
+.diag-option-card:not(:disabled):active,
+.story-option-btn:not(:disabled):active,
+.path-selector-btn:not(:disabled):active,
+.dialog-close-btn:not(:disabled):active,
+.quiz-skill-btn:not(:disabled):active,
+.quiz-skill-info-btn:not(:disabled):active,
+.story-vocab-popover-close:not(:disabled):active,
+.lore-card:not(:disabled):active {
+  transform: scale(0.97);
+}
+
 

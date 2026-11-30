@@ -1,8 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { domAnimation, LazyMotion, m, MotionConfig } from 'motion/react';
 import { AppShell } from './components/AppShell';
 import { AuthScreen } from './screens/AuthScreen';
 import { MapScreen } from './screens/MapScreen';
 import { useExplorerStore } from './state/useExplorerStore';
+import { getActiveLenis, useLenisManager } from './utils/lenisScroll';
+import { ROUTE_TRANSITION } from './utils/motionPresets';
 import {
   consumeLastNavigationMode,
   getSavedScrollForCurrentEntry,
@@ -11,31 +14,31 @@ import {
 } from './utils/router';
 
 const CompanionsScreen = lazy(() =>
-  import('./screens/CompanionsScreen').then((m) => ({ default: m.CompanionsScreen }))
+  import('./screens/CompanionsScreen').then((mod) => ({ default: mod.CompanionsScreen }))
 );
 const DashboardScreen = lazy(() =>
-  import('./screens/DashboardScreen').then((m) => ({ default: m.DashboardScreen }))
+  import('./screens/DashboardScreen').then((mod) => ({ default: mod.DashboardScreen }))
 );
 const DiagnosticScreen = lazy(() =>
-  import('./screens/OnboardingFlowScreens').then((m) => ({ default: m.DiagnosticScreen }))
+  import('./screens/OnboardingFlowScreens').then((mod) => ({ default: mod.DiagnosticScreen }))
 );
 const OnboardingScreen = lazy(() =>
-  import('./screens/OnboardingFlowScreens').then((m) => ({ default: m.OnboardingScreen }))
+  import('./screens/OnboardingFlowScreens').then((mod) => ({ default: mod.OnboardingScreen }))
 );
 const QuestionnaireScreen = lazy(() =>
-  import('./screens/OnboardingFlowScreens').then((m) => ({ default: m.QuestionnaireScreen }))
+  import('./screens/OnboardingFlowScreens').then((mod) => ({ default: mod.QuestionnaireScreen }))
 );
 const QuizScreen = lazy(() =>
-  import('./screens/QuizScreen').then((m) => ({ default: m.QuizScreen }))
+  import('./screens/QuizScreen').then((mod) => ({ default: mod.QuizScreen }))
 );
 const SettingsScreen = lazy(() =>
-  import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+  import('./screens/SettingsScreen').then((mod) => ({ default: mod.SettingsScreen }))
 );
 const StoriesScreen = lazy(() =>
-  import('./screens/StoriesScreen').then((m) => ({ default: m.StoriesScreen }))
+  import('./screens/StoriesScreen').then((mod) => ({ default: mod.StoriesScreen }))
 );
 const VocabularyScreen = lazy(() =>
-  import('./screens/VocabularyScreen').then((m) => ({ default: m.VocabularyScreen }))
+  import('./screens/VocabularyScreen').then((mod) => ({ default: mod.VocabularyScreen }))
 );
 
 function ScreenSuspenseFallback() {
@@ -53,9 +56,30 @@ export function App() {
     typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/';
   const prevPathnameRef = useRef<string>(currentPathname);
 
+  useLenisManager(store.reducedMotion);
+
   useEffect(() => {
     return initHistoryScrollManager();
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleHashChange = () => {
+      const rawHash = window.location.hash;
+      if (rawHash.length <= 1) return;
+      const targetId = decodeURIComponent(rawHash.slice(1));
+      const hashTarget = document.getElementById(targetId);
+      if (!hashTarget) return;
+      const lenis = getActiveLenis();
+      if (lenis) {
+        lenis.scrollTo(hashTarget, { immediate: store.reducedMotion, force: true });
+      } else {
+        hashTarget.scrollIntoView({ behavior: store.reducedMotion ? 'auto' : 'smooth' });
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [store.reducedMotion]);
 
   useLayoutEffect(() => {
     if (prevPathnameRef.current === currentPathname) {
@@ -67,17 +91,31 @@ export function App() {
     const rawHash = typeof window !== 'undefined' ? window.location.hash : '';
     let cancelPendingRestore: (() => void) | null = null;
 
+    const scrollImmediateTo = (y: number) => {
+      const lenis = getActiveLenis();
+      if (lenis) {
+        lenis.scrollTo(y, { immediate: true, force: true });
+      } else {
+        window.scrollTo({ top: y, left: 0, behavior: 'auto' });
+      }
+    };
+
     if (rawHash.length > 1) {
       const targetId = decodeURIComponent(rawHash.slice(1));
       const hashTarget = document.getElementById(targetId);
       if (hashTarget) {
-        hashTarget.scrollIntoView({ behavior: 'auto' });
+        const lenis = getActiveLenis();
+        if (lenis) {
+          lenis.scrollTo(hashTarget, { immediate: store.reducedMotion, force: true });
+        } else {
+          hashTarget.scrollIntoView({ behavior: 'auto' });
+        }
       } else {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        scrollImmediateTo(0);
       }
     } else if (navMode === 'pop') {
       const savedY = getSavedScrollForCurrentEntry();
-      window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+      scrollImmediateTo(savedY);
 
       if (savedY > 0 && document.documentElement.scrollHeight < savedY + window.innerHeight) {
         let cancelled = false;
@@ -88,12 +126,12 @@ export function App() {
         window.addEventListener('touchstart', cancelOnUserInput, { passive: true, once: true });
         const rafId = window.requestAnimationFrame(() => {
           if (!cancelled) {
-            window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+            scrollImmediateTo(savedY);
           }
         });
         const timerId = window.setTimeout(() => {
           if (!cancelled) {
-            window.scrollTo({ top: savedY, left: 0, behavior: 'auto' });
+            scrollImmediateTo(savedY);
           }
           window.removeEventListener('wheel', cancelOnUserInput);
           window.removeEventListener('touchstart', cancelOnUserInput);
@@ -106,7 +144,7 @@ export function App() {
         };
       }
     } else {
-      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      scrollImmediateTo(0);
     }
 
     const focusTarget = document.querySelector<HTMLElement>('main h1, h1, main');
@@ -120,7 +158,7 @@ export function App() {
     return () => {
       cancelPendingRestore?.();
     };
-  }, [currentPathname]);
+  }, [currentPathname, store.reducedMotion]);
 
   const { setActiveStory } = store;
   const handleCloseStory = useCallback(() => {
@@ -133,168 +171,204 @@ export function App() {
     'data-season': store.activeSeason,
   };
 
-  if (store.notFoundPath) {
-    return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <div className="flow-page">
-          <main className="flow-container flow-container--centered">
-            <div className="onboarding-card">
-              <div className="onboarding-emblem" aria-hidden="true">
-                <span>🧭</span>
+  const renderScreenBody = () => {
+    if (store.notFoundPath) {
+      return (
+        <m.div
+          key="not_found"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <div className="flow-page">
+            <main className="flow-container flow-container--centered">
+              <div className="onboarding-card">
+                <div className="onboarding-emblem" aria-hidden="true">
+                  <span>🧭</span>
+                </div>
+                <h1 className="flow-heading">Halaman Tidak Ditemukan (404)</h1>
+                <p className="flow-subcopy">
+                  Rute <strong>{store.notFoundPath}</strong> tidak terdaftar di peta{' '}
+                  <em>Word Explorer</em>. Mari kembali ke jalur ekspedisi utama.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--primary flow-cta-btn"
+                  data-testid="not_found_recover_button"
+                  onClick={store.recoverFromNotFound}
+                >
+                  {store.profile
+                    ? store.profile.onboardingCompleted
+                      ? 'Kembali ke Peta Petualangan'
+                      : 'Lanjutkan Pengenalan'
+                    : 'Kembali ke Halaman Masuk'}
+                </button>
               </div>
-              <h1 className="flow-heading">Halaman Tidak Ditemukan (404)</h1>
-              <p className="flow-subcopy">
-                Rute <strong>{store.notFoundPath}</strong> tidak terdaftar di peta{' '}
-                <em>Word Explorer</em>. Mari kembali ke jalur ekspedisi utama.
-              </p>
-              <button
-                type="button"
-                className="btn btn--primary flow-cta-btn"
-                data-testid="not_found_recover_button"
-                onClick={store.recoverFromNotFound}
-              >
-                {store.profile
-                  ? store.profile.onboardingCompleted
-                    ? 'Kembali ke Peta Petualangan'
-                    : 'Lanjutkan Pengenalan'
-                  : 'Kembali ke Halaman Masuk'}
-              </button>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
+            </main>
+          </div>
+        </m.div>
+      );
+    }
 
-  if (store.appScreen === 'auth' || !store.profile) {
-    return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <AuthScreen
-          mode={store.authMode}
-          error={store.authError}
-          successMessage={store.authSuccessMessage}
-          isLoading={store.isAuthLoading}
-          backendStatus={store.backendStatus}
-          googleWebClientId={store.googleWebClientId}
-          showBackendDialog={store.showBackendStatusDialog}
-          onGoogleSignIn={store.signInWithGoogle}
-          onGoogleCredential={store.verifyGoogleCredential}
-          onQuickDemo={store.quickDemoLogin}
-          onToggleBackendDialog={store.setShowBackendStatusDialog}
-        />
-      </div>
-    );
-  }
-
-  if (store.appScreen === 'onboarding') {
-    return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <Suspense fallback={<ScreenSuspenseFallback />}>
-          <OnboardingScreen onComplete={store.completeOnboardingIntro} />
-        </Suspense>
-      </div>
-    );
-  }
-
-  if (store.appScreen === 'questionnaire') {
-    return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <Suspense fallback={<ScreenSuspenseFallback />}>
-          <QuestionnaireScreen
-            answers={store.questionnaireAnswers}
-            onSelectAnswer={store.submitQuestionnaireAnswer}
-            onComplete={store.completeQuestionnaire}
+    if (store.appScreen === 'auth' || !store.profile) {
+      return (
+        <m.div
+          key="auth"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <AuthScreen
+            mode={store.authMode}
+            error={store.authError}
+            successMessage={store.authSuccessMessage}
+            isLoading={store.isAuthLoading}
+            backendStatus={store.backendStatus}
+            googleWebClientId={store.googleWebClientId}
+            showBackendDialog={store.showBackendStatusDialog}
+            onGoogleSignIn={store.signInWithGoogle}
+            onGoogleCredential={store.verifyGoogleCredential}
+            onQuickDemo={store.quickDemoLogin}
+            onToggleBackendDialog={store.setShowBackendStatusDialog}
           />
-        </Suspense>
-      </div>
-    );
-  }
+        </m.div>
+      );
+    }
 
-  if (store.appScreen === 'diagnostic') {
+    if (store.appScreen === 'onboarding') {
+      return (
+        <m.div
+          key="onboarding"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <Suspense fallback={<ScreenSuspenseFallback />}>
+            <OnboardingScreen onComplete={store.completeOnboardingIntro} />
+          </Suspense>
+        </m.div>
+      );
+    }
+
+    if (store.appScreen === 'questionnaire') {
+      return (
+        <m.div
+          key="questionnaire"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <Suspense fallback={<ScreenSuspenseFallback />}>
+            <QuestionnaireScreen
+              answers={store.questionnaireAnswers}
+              onSelectAnswer={store.submitQuestionnaireAnswer}
+              onComplete={store.completeQuestionnaire}
+            />
+          </Suspense>
+        </m.div>
+      );
+    }
+
+    if (store.appScreen === 'diagnostic') {
+      return (
+        <m.div
+          key="diagnostic"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <Suspense fallback={<ScreenSuspenseFallback />}>
+            <DiagnosticScreen
+              qIndex={store.diagnosticIndex}
+              score={store.diagnosticScore}
+              finished={store.diagnosticFinished}
+              recommendedPath={store.recommendedPath}
+              onAnswer={store.answerDiagnosticQuestion}
+              onStartAdventure={store.enterAdventureAfterDiagnostic}
+            />
+          </Suspense>
+        </m.div>
+      );
+    }
+
+    if (store.appScreen === 'quiz') {
+      return (
+        <m.div
+          key="quiz"
+          className="route-transition-stage"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <Suspense fallback={<ScreenSuspenseFallback />}>
+            <QuizScreen
+              state={store.quizState}
+              isSoundEnabled={store.isSoundEnabled}
+              onToggleSound={store.toggleSound}
+              onOptionSelected={store.selectQuizOption}
+              onCheckAnswer={store.submitQuizAnswerAttempt}
+              onNextQuestion={store.nextQuizQuestion}
+              onExit={store.exitQuizToMap}
+              matchingSelectedEnglish={store.matchingSelectedEnglish}
+              matchingAnswers={store.matchingAnswers}
+              onSelectMatchingEnglish={store.selectMatchingEnglish}
+              onPairMatchingIndonesian={store.pairMatchingIndonesian}
+              onAssignMatchingDirect={store.assignMatchingDirect}
+              onUnpairMatching={store.unpairMatching}
+              typedAnswer={store.typedAnswer}
+              onTypedAnswerChange={store.setTypedAnswer}
+              clueStep={store.clueStep}
+              onAdvanceClue={store.advanceClueStep}
+              scrambledSlots={store.scrambledSlots}
+              availableLetters={store.availableLetters}
+              onPickScrambledLetter={store.pickScrambledLetter}
+              onRemoveScrambledLetter={store.removeScrambledLetter}
+              onResetScrambledLetters={store.resetScrambledLetters}
+              sentenceBuilderSlots={store.sentenceBuilderSlots}
+              availableSentenceChips={store.availableSentenceChips}
+              onPickSentenceChip={store.pickSentenceChip}
+              onRemoveSentenceChip={store.removeSentenceChip}
+              onResetSentenceBuilder={store.resetSentenceBuilder}
+              categoryBucketAssignments={store.categoryBucketAssignments}
+              selectedCategoryWord={store.selectedCategoryWord}
+              onSelectCategoryWord={store.selectCategoryWord}
+              onAssignCategoryWord={store.assignCategoryWord}
+              onUnassignCategoryWord={store.unassignCategoryWord}
+              memoryFlippedIndices={store.memoryFlippedIndices}
+              memoryMatchedCards={store.memoryMatchedCards}
+              onFlipMemoryCard={store.flipMemoryCard}
+              selectedTrueFalse={store.selectedTrueFalse}
+              onSelectTrueFalse={store.selectTrueFalse}
+              selectedGridCoords={store.selectedGridCoords}
+              onToggleGridCoord={store.toggleGridCoord}
+              onClearGridCoords={store.clearGridCoords}
+              onSelectRemedialOption={store.selectRemedialOption}
+              onCheckRemedialAnswer={store.checkRemedialAnswer}
+              onRetryRemedialTask={store.retryRemedialTask}
+              onNextRemedialTask={store.nextRemedialTask}
+              onSpeak={store.speakWord}
+              activeCompanion={store.activeCompanion}
+              companionSkills={store.companionSkills}
+              skillAvailabilities={store.skillAvailabilities}
+              activeSkillEffect={store.activeSkillEffect}
+              skillStatusMessage={store.skillStatusMessage}
+              secondChanceMessage={store.secondChanceMessage}
+              preLevelSkill={store.preLevelSkill}
+              reducedMotion={store.reducedMotion}
+              onActivateSkill={store.activateQuizSkill}
+              onDismissPreLevelSkill={store.dismissPreLevelSkill}
+            />
+          </Suspense>
+        </m.div>
+      );
+    }
+
     return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <Suspense fallback={<ScreenSuspenseFallback />}>
-          <DiagnosticScreen
-            qIndex={store.diagnosticIndex}
-            score={store.diagnosticScore}
-            finished={store.diagnosticFinished}
-            recommendedPath={store.recommendedPath}
-            onAnswer={store.answerDiagnosticQuestion}
-            onStartAdventure={store.enterAdventureAfterDiagnostic}
-          />
-        </Suspense>
-      </div>
-    );
-  }
-
-  if (store.appScreen === 'quiz') {
-    return (
-      <div className="app-root" {...accessibilityAttrs}>
-        <Suspense fallback={<ScreenSuspenseFallback />}>
-          <QuizScreen
-            state={store.quizState}
-            isSoundEnabled={store.isSoundEnabled}
-            onToggleSound={store.toggleSound}
-            onOptionSelected={store.selectQuizOption}
-            onCheckAnswer={store.submitQuizAnswerAttempt}
-            onNextQuestion={store.nextQuizQuestion}
-            onExit={store.exitQuizToMap}
-            matchingSelectedEnglish={store.matchingSelectedEnglish}
-            matchingAnswers={store.matchingAnswers}
-            onSelectMatchingEnglish={store.selectMatchingEnglish}
-            onPairMatchingIndonesian={store.pairMatchingIndonesian}
-            onAssignMatchingDirect={store.assignMatchingDirect}
-            onUnpairMatching={store.unpairMatching}
-            typedAnswer={store.typedAnswer}
-            onTypedAnswerChange={store.setTypedAnswer}
-            clueStep={store.clueStep}
-            onAdvanceClue={store.advanceClueStep}
-            scrambledSlots={store.scrambledSlots}
-            availableLetters={store.availableLetters}
-            onPickScrambledLetter={store.pickScrambledLetter}
-            onRemoveScrambledLetter={store.removeScrambledLetter}
-            onResetScrambledLetters={store.resetScrambledLetters}
-            sentenceBuilderSlots={store.sentenceBuilderSlots}
-            availableSentenceChips={store.availableSentenceChips}
-            onPickSentenceChip={store.pickSentenceChip}
-            onRemoveSentenceChip={store.removeSentenceChip}
-            onResetSentenceBuilder={store.resetSentenceBuilder}
-            categoryBucketAssignments={store.categoryBucketAssignments}
-            selectedCategoryWord={store.selectedCategoryWord}
-            onSelectCategoryWord={store.selectCategoryWord}
-            onAssignCategoryWord={store.assignCategoryWord}
-            onUnassignCategoryWord={store.unassignCategoryWord}
-            memoryFlippedIndices={store.memoryFlippedIndices}
-            memoryMatchedCards={store.memoryMatchedCards}
-            onFlipMemoryCard={store.flipMemoryCard}
-            selectedTrueFalse={store.selectedTrueFalse}
-            onSelectTrueFalse={store.selectTrueFalse}
-            selectedGridCoords={store.selectedGridCoords}
-            onToggleGridCoord={store.toggleGridCoord}
-            onClearGridCoords={store.clearGridCoords}
-            onSelectRemedialOption={store.selectRemedialOption}
-            onCheckRemedialAnswer={store.checkRemedialAnswer}
-            onRetryRemedialTask={store.retryRemedialTask}
-            onNextRemedialTask={store.nextRemedialTask}
-            onSpeak={store.speakWord}
-            activeCompanion={store.activeCompanion}
-            companionSkills={store.companionSkills}
-            skillAvailabilities={store.skillAvailabilities}
-            activeSkillEffect={store.activeSkillEffect}
-            skillStatusMessage={store.skillStatusMessage}
-            secondChanceMessage={store.secondChanceMessage}
-            preLevelSkill={store.preLevelSkill}
-            reducedMotion={store.reducedMotion}
-            onActivateSkill={store.activateQuizSkill}
-            onDismissPreLevelSkill={store.dismissPreLevelSkill}
-          />
-        </Suspense>
-      </div>
-    );
-  }
-
-  return (
-    <div className="app-root" {...accessibilityAttrs}>
       <AppShell
         profile={store.profile}
         currentTab={store.currentTab}
@@ -331,107 +405,128 @@ export function App() {
           </div>
         )}
 
-        <Suspense fallback={<ScreenSuspenseFallback />}>
-          {store.currentTab === 'map' && (
-            <MapScreen
-              levels={store.levels}
-              activeCompanionId={store.profile.activeCompanionId}
-              dailyCompletedCount={store.dailyCompletedCount}
-              selectedLevel={store.selectedLevel}
-              selectedRegion={store.selectedRegion}
-              showFirstTimeGuide={store.showFirstTimeGuide}
-              guideStep={store.guideStep}
-              isNextStepChipDismissed={store.isNextStepChipDismissed}
-              seasonTheme={store.seasonTheme}
-              isRegionUnlocked={store.checkRegionUnlocked}
-              onSelectLevel={store.setSelectedLevel}
-              onSelectRegion={store.setSelectedRegion}
-              onStartQuiz={store.startQuizForLevel}
-              onAdvanceGuide={store.advanceGuide}
-              onCompleteGuide={store.completeGuide}
-              onReplayGuide={store.replayGuide}
-              onDismissNextStepChip={store.dismissNextStepChip}
-            />
-          )}
+        <m.div
+          key={store.currentTab}
+          className={`route-transition-stage ${
+            store.currentTab === 'map' ? 'route-transition-stage--map' : ''
+          }`}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={ROUTE_TRANSITION}
+        >
+          <Suspense fallback={<ScreenSuspenseFallback />}>
+            {store.currentTab === 'map' && (
+              <MapScreen
+                levels={store.levels}
+                activeCompanionId={store.profile.activeCompanionId}
+                dailyCompletedCount={store.dailyCompletedCount}
+                selectedLevel={store.selectedLevel}
+                selectedRegion={store.selectedRegion}
+                showFirstTimeGuide={store.showFirstTimeGuide}
+                guideStep={store.guideStep}
+                isNextStepChipDismissed={store.isNextStepChipDismissed}
+                seasonTheme={store.seasonTheme}
+                reducedMotion={store.reducedMotion}
+                isRegionUnlocked={store.checkRegionUnlocked}
+                onSelectLevel={store.setSelectedLevel}
+                onSelectRegion={store.setSelectedRegion}
+                onStartQuiz={store.startQuizForLevel}
+                onAdvanceGuide={store.advanceGuide}
+                onCompleteGuide={store.completeGuide}
+                onReplayGuide={store.replayGuide}
+                onDismissNextStepChip={store.dismissNextStepChip}
+              />
+            )}
 
-          {store.currentTab === 'camp' && (
-            <DashboardScreen
-              profile={store.profile}
-              levels={store.levels}
-              selectedPath={store.selectedPath}
-              dailyCompletedCount={store.dailyCompletedCount}
-              timeUntilMidnightReset={store.timeUntilMidnightReset}
-              dailyVocabAssignments={store.dailyVocabAssignments}
-              onContinueToMap={(lvl) => {
-                if (lvl) store.setSelectedLevel(lvl);
-                store.setCurrentTab('map');
-              }}
-              onReplayGuide={store.replayGuide}
-              onChangePath={store.switchPath}
-            />
-          )}
+            {store.currentTab === 'camp' && (
+              <DashboardScreen
+                profile={store.profile}
+                levels={store.levels}
+                selectedPath={store.selectedPath}
+                dailyCompletedCount={store.dailyCompletedCount}
+                timeUntilMidnightReset={store.timeUntilMidnightReset}
+                dailyVocabAssignments={store.dailyVocabAssignments}
+                onContinueToMap={(lvl) => {
+                  if (lvl) store.setSelectedLevel(lvl);
+                  store.setCurrentTab('map');
+                }}
+                onReplayGuide={store.replayGuide}
+                onChangePath={store.switchPath}
+              />
+            )}
 
-          {store.currentTab === 'lexicon' && (
-            <VocabularyScreen
-              allVocabulary={store.vocabularyList}
-              filteredVocabulary={store.filteredVocabulary}
-              searchQuery={store.vocabSearchQuery}
-              activeCategory={store.vocabCategoryFilter}
-              timeUntilMidnightReset={store.timeUntilMidnightReset}
-              onSearchChange={store.setVocabSearchQuery}
-              onCategoryChange={store.setVocabCategoryFilter}
-              onToggleLearned={store.toggleLearnedWord}
-              onSpeak={store.speakWord}
-            />
-          )}
+            {store.currentTab === 'lexicon' && (
+              <VocabularyScreen
+                allVocabulary={store.vocabularyList}
+                filteredVocabulary={store.filteredVocabulary}
+                searchQuery={store.vocabSearchQuery}
+                activeCategory={store.vocabCategoryFilter}
+                timeUntilMidnightReset={store.timeUntilMidnightReset}
+                onSearchChange={store.setVocabSearchQuery}
+                onCategoryChange={store.setVocabCategoryFilter}
+                onToggleLearned={store.toggleLearnedWord}
+                onSpeak={store.speakWord}
+              />
+            )}
 
-          {store.currentTab === 'lore' && (
-            <StoriesScreen
-              completedStoryIds={store.loreReadStoryIds}
-              activeStory={store.activeStory}
-              allVocabulary={store.vocabularyList}
-              isRegionUnlocked={store.checkRegionUnlocked}
-              onOpenStory={store.setActiveStory}
-              onCloseStory={handleCloseStory}
-              onCompleteStory={store.markLoreStoryRead}
-              onSpeak={store.speakWord}
-            />
-          )}
+            {store.currentTab === 'lore' && (
+              <StoriesScreen
+                completedStoryIds={store.loreReadStoryIds}
+                activeStory={store.activeStory}
+                allVocabulary={store.vocabularyList}
+                isRegionUnlocked={store.checkRegionUnlocked}
+                onOpenStory={store.setActiveStory}
+                onCloseStory={handleCloseStory}
+                onCompleteStory={store.markLoreStoryRead}
+                onSpeak={store.speakWord}
+              />
+            )}
 
-          {store.currentTab === 'beasts' && (
-            <CompanionsScreen
-              companions={store.companionsList}
-              activeCompanionId={store.profile.activeCompanionId}
-              currentStreak={store.profile.currentStreak}
-              reducedMotion={store.reducedMotion}
-              onEquipCompanion={store.equipCompanion}
-            />
-          )}
+            {store.currentTab === 'beasts' && (
+              <CompanionsScreen
+                companions={store.companionsList}
+                activeCompanionId={store.profile.activeCompanionId}
+                currentStreak={store.profile.currentStreak}
+                reducedMotion={store.reducedMotion}
+                onEquipCompanion={store.equipCompanion}
+              />
+            )}
 
-          {store.currentTab === 'settings' && (
-            <SettingsScreen
-              profile={store.profile}
-              selectedPath={store.selectedPath}
-              isSoundEnabled={store.isSoundEnabled}
-              highContrast={store.highContrast}
-              reducedMotion={store.reducedMotion}
-              seasonPreference={store.seasonPreference}
-              activeSeason={store.activeSeason}
-              seasonTheme={store.seasonTheme}
-              onToggleSound={store.toggleSound}
-              onToggleHighContrast={store.toggleHighContrast}
-              onToggleReducedMotion={store.toggleReducedMotion}
-              onChangeSeasonPreference={store.setSeasonThemePreference}
-              onChangePath={store.switchPath}
-              onReplayGuide={store.replayGuide}
-              onExportBackup={store.exportProgressBackup}
-              onImportBackup={store.importProgressBackup}
-              onLogout={store.logout}
-            />
-          )}
-        </Suspense>
+            {store.currentTab === 'settings' && (
+              <SettingsScreen
+                profile={store.profile}
+                selectedPath={store.selectedPath}
+                isSoundEnabled={store.isSoundEnabled}
+                highContrast={store.highContrast}
+                reducedMotion={store.reducedMotion}
+                seasonPreference={store.seasonPreference}
+                activeSeason={store.activeSeason}
+                seasonTheme={store.seasonTheme}
+                onToggleSound={store.toggleSound}
+                onToggleHighContrast={store.toggleHighContrast}
+                onToggleReducedMotion={store.toggleReducedMotion}
+                onChangeSeasonPreference={store.setSeasonThemePreference}
+                onChangePath={store.switchPath}
+                onReplayGuide={store.replayGuide}
+                onExportBackup={store.exportProgressBackup}
+                onImportBackup={store.importProgressBackup}
+                onLogout={store.logout}
+              />
+            )}
+          </Suspense>
+        </m.div>
       </AppShell>
-    </div>
+    );
+  };
+
+  return (
+    <MotionConfig reducedMotion={store.reducedMotion ? 'always' : 'user'}>
+      <LazyMotion features={domAnimation} strict>
+        <div className="app-root" {...accessibilityAttrs}>
+          {renderScreenBody()}
+        </div>
+      </LazyMotion>
+    </MotionConfig>
   );
 }
 

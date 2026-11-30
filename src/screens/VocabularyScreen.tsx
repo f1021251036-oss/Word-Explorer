@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { m } from 'motion/react';
+import { MAX_CARD_STAGGER, getCardStaggerTransition } from '../utils/motionPresets';
 import {
   CheckmarkIcon,
   SearchIcon,
@@ -114,7 +116,12 @@ export function VocabularyScreen({
             />
           </div>
 
-          <div className="chip-scroll-row" role="tablist" aria-label="Filter kategori kosakata">
+          <div
+            className="chip-scroll-row"
+            role="tablist"
+            aria-label="Filter kategori kosakata"
+            data-lenis-prevent=""
+          >
             {CATEGORIES.map((category) => {
               const isSelected = activeCategory === category;
               return (
@@ -142,50 +149,82 @@ export function VocabularyScreen({
           </div>
         ) : (
           <div className="lexicon-grid">
-            {filteredVocabulary.map((vocab) => (
-              <article key={vocab.id} className="vocab-card">
-                <div className="vocab-card-top">
-                  <div className="vocab-word-block">
-                    <div className="vocab-word-line">
-                      <h3 className="vocab-word">{vocab.word}</h3>
-                      <span className="vocab-pron">{vocab.pronunciation}</span>
+            {filteredVocabulary.map((vocab, idx) => {
+              const cardContent = (
+                <>
+                  <div className="vocab-card-top">
+                    <div className="vocab-word-block">
+                      <div className="vocab-word-line">
+                        <h3 className="vocab-word">{vocab.word}</h3>
+                        <span className="vocab-pron">{vocab.pronunciation}</span>
+                      </div>
+                      <span className="vocab-category">
+                        {vocab.partOfSpeech} • {vocab.category}
+                      </span>
                     </div>
-                    <span className="vocab-category">
-                      {vocab.partOfSpeech} • {vocab.category}
-                    </span>
+
+                    <div className="vocab-card-actions">
+                      <span className="pill-badge pill-badge--cefr">{vocab.cefr}</span>
+                      <button
+                        type="button"
+                        className="speak-btn"
+                        aria-label={`Dengarkan ${vocab.word}`}
+                        onClick={() => onSpeak(vocab.word)}
+                      >
+                        <VolumeUpIcon size={18} />
+                      </button>
+                      <button
+                        type="button"
+                        className={`learned-toggle-btn ${vocab.isLearned ? 'is-learned' : ''}`}
+                        aria-label={
+                          vocab.isLearned
+                            ? `Tandai ${vocab.word} belum dikuasai`
+                            : `Tandai ${vocab.word} sudah dikuasai`
+                        }
+                        aria-pressed={vocab.isLearned}
+                        onClick={() => onToggleLearned(vocab.id)}
+                      >
+                        {vocab.isLearned ? (
+                          <CheckmarkIcon size={16} />
+                        ) : (
+                          <span className="learned-circle" />
+                        )}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="vocab-card-actions">
-                    <span className="pill-badge pill-badge--cefr">{vocab.cefr}</span>
-                    <button
-                      type="button"
-                      className="speak-btn"
-                      aria-label={`Dengarkan ${vocab.word}`}
-                      onClick={() => onSpeak(vocab.word)}
-                    >
-                      <VolumeUpIcon size={18} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`learned-toggle-btn ${vocab.isLearned ? 'is-learned' : ''}`}
-                      aria-label={vocab.isLearned ? `Tandai ${vocab.word} belum dikuasai` : `Tandai ${vocab.word} sudah dikuasai`}
-                      aria-pressed={vocab.isLearned}
-                      onClick={() => onToggleLearned(vocab.id)}
-                    >
-                      {vocab.isLearned ? <CheckmarkIcon size={16} /> : <span className="learned-circle" />}
-                    </button>
+                  <p className="vocab-meaning">
+                    <strong>{vocab.indonesian}</strong> — {vocab.englishDef}
+                  </p>
+                  <div className="vocab-example-box">
+                    <p className="vocab-example-en">{vocab.exampleSentence}</p>
+                    <p className="vocab-example-id">{vocab.exampleTranslation}</p>
                   </div>
-                </div>
+                </>
+              );
 
-                <p className="vocab-meaning">
-                  <strong>{vocab.indonesian}</strong> — {vocab.englishDef}
-                </p>
-                <div className="vocab-example-box">
-                  <p className="vocab-example-en">{vocab.exampleSentence}</p>
-                  <p className="vocab-example-id">{vocab.exampleTranslation}</p>
-                </div>
-              </article>
-            ))}
+              if (idx < MAX_CARD_STAGGER) {
+                return (
+                  <m.article
+                    key={vocab.id}
+                    className="vocab-card"
+                    initial={{ opacity: 0, y: 16 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.08 }}
+                    transition={getCardStaggerTransition(idx)}
+                    whileTap={{ scale: 0.97 }}
+                  >
+                    {cardContent}
+                  </m.article>
+                );
+              }
+
+              return (
+                <article key={vocab.id} className="vocab-card">
+                  {cardContent}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

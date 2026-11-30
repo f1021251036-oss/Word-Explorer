@@ -14,6 +14,7 @@ interface MapScreenProps {
   guideStep: number;
   isNextStepChipDismissed: boolean;
   seasonTheme?: SeasonThemeConfig;
+  reducedMotion?: boolean;
   isRegionUnlocked: (stageNumber: number) => boolean;
   onSelectLevel: (level: LevelInfo | null) => void;
   onSelectRegion: (region: ExplorationRegion | null) => void;
@@ -34,6 +35,7 @@ export function MapScreen({
   guideStep,
   isNextStepChipDismissed,
   seasonTheme = SEASON_THEME_CONFIGS.summer,
+  reducedMotion = false,
   isRegionUnlocked,
   onSelectLevel,
   onSelectRegion,
@@ -62,6 +64,7 @@ export function MapScreen({
       <IsometricWorldMap
         levels={levels}
         activeCompanionId={activeCompanionId}
+        reducedMotion={reducedMotion}
         isRegionUnlocked={isRegionUnlocked}
         onLevelClick={(lvl) => onSelectLevel(lvl)}
         onRegionClick={(reg) => onSelectRegion(reg)}

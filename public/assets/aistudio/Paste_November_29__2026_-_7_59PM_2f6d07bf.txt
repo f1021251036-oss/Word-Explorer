@@ -1,0 +1,244 @@
+==================== MASTER BRIEF (READ THIS FIRST, COMPLETELY) ====================
+
+WHAT THIS DOCUMENT IS
+ONE instruction document for an existing English-learning app (adventure theme, Indonesian interface, runs as a website, used mostly on phones). The 3D beasts module (src/beasts3d/) already exists. This document UPGRADES it (Parts A to G) and then makes ONE targeted change on the level map (Parts H to L). Do all parts in one run, in order. There is no [STOP]. Do not ask me for approval between parts.
+
+THE JOB
+Right now the 3D beasts only breathe, blink, and react when tapped. I want each beast to have THREE different behaviors, each with its own SOUND that fits the animal:
+1. CONSTANT IDLE (already exists): breathing, blinking, gentle weight shift. Keep it as it is.
+2. IDLE EPISODE: when nobody has touched the beast for 15 seconds, the beast does a longer "little story" of 4 to 8 seconds that is specific to that animal (for example Rusty the Fox runs in circles around the pedestal chasing a butterfly), WITH a matching animal sound. It repeats every 15 seconds of stillness.
+3. TAP REACTION: when the user taps the beast, it does a DIFFERENT short reaction (about 600 to 900 ms, for example Rusty wags its tail fast and barks), WITH a matching animal sound.
+The idle episode and the tap reaction must look and sound clearly different from each other for every beast.
+
+ADDITIONAL JOB (Parts H to L): the level MAP screen shows a round marker with a small pointer tail that shows where the player is on the path (right now it contains a flat emoji/icon of a fox). I want that marker to show a picture of the HEAD of the currently ACTIVE beast, taken from the 3D beast that already exists in the Beasts menu. When the user selects a different beast ("Pilih") and returns to the map, the marker shows that beast's head.
+
+THE 8 BEASTS (existing names, roles, and unlock rules; keep them exactly as they are)
+1. Rusty the Forest Fox (Red Fox, "Quick Reflexes") - currently Active
+2. Echo the Jungle Parrot (Macaw, "Vocabulary Mimic") - selectable
+3. Splash the Island Otter (River Otter, "Curious Fisher") - locked: streak 14 hari
+4. Zephyr the Desert Fennec (Fennec Fox, "Acuity Listener") - locked: streak 21 hari
+5. Sol the Mountain Hawk (Golden Hawk, "Apex Scout") - locked (use the existing rule)
+6. Aurelius the Celestial Griffin (Mythical Griffin, "Ancient Wisdom") - locked, "Mitologis" badge
+7. Ignis the Solar Phoenix (Flame Phoenix, "Endless Resilience") - locked, "Mitologis" badge
+8. Azure the Crystal Dragon (Crystal Drake, "Omni Lexicon") - locked, "Mitologis" badge
+
+GLOBAL RULES (ALWAYS APPLY)
+G1. This is an upgrade, NOT a rewrite. Edit existing files; keep file names, exported names, function names, and data field names. Create new files only when needed. Never regenerate a file from scratch; keep everything in a file that this document does not touch exactly as it is.
+G2. READ BEFORE YOU EDIT. Open every file you will change plus the files it imports and the files that import it (especially src/beasts3d/models.ts, rendererManager.ts, BeastStageCanvas.tsx, the sound manager, CompanionsScreen.tsx, and BeastDetailDialog.tsx; and for Parts H to L also the map screen, its marker component, and the store that holds the active beast). Never edit from assumptions. Never invent file contents, paths, or package names. Tell me which files you will touch before changing them.
+G3. NEVER change: scoring (XP, stars, streak formulas, the daily streak), level unlocking rules, beast unlocking rules (streak 14, streak 21, "Mitologis", and so on), progress saving, login, routing rules, quiz content and quiz components, the Lexicon data text, the Lore story text, or colors.css. Do not rename beasts or change their English names, subtitles, or descriptions. Do not change the "Pilih" / "Aktif" / locked button behavior.
+G4. Colors only through getPaletteColor (palette: --honey, --terracotta, --cream, --lagoon, --plum, --brick, --bark, --sand, --leaf, --ink, --base-700). No other raw colors.
+G5. Do not break what already works: the scroll fix, the map image loading, the mobile layout and icon system, the shared button base, the existing sounds, and the rotation by drag.
+G6. Complete, working code only. No placeholders, no TODOs, no "// ... existing code ...". After editing, check every import, prop, hook dependency, CSS class, token, and data field you touched.
+G7. No new dependencies. No audio files, no external assets, no CDNs. Every sound is synthesized with the Web Audio API through the EXISTING sound manager (no second AudioContext).
+G8. Mobile-first. Everything works from 320px to 1920px, touch, mouse, and keyboard, tap targets at least 44px, no horizontal overflow, vertical page scrolling never blocked.
+G9. If you cannot see a file or something is ambiguous, ask ONE clear question and stop. If a reply is too long, stop at a clean boundary (after a completely written file), write "CONTINUING: Part [x], [what remains]", and continue when I reply "continue". Never skip or shorten work and never leave a half-written file.
+G10. Write explanations to me in Indonesian. Keep code and variable names in English. Learner-facing text is Indonesian, except the existing English beast names and descriptions.
+G11. PROVE IT. Do not tell me it works unless you verified it. Show the proof on screen with the debug panel in Part F and the debug chip in Part K. List every file you created or changed with its full path.
+G12. QUALITY GATE at the end: if you can run commands, run the build, linter, and type check and fix every error and warning you caused; if you cannot, trace the code paths manually and list what you verified. Verify: the app starts, the Beasts page opens, a full level of 10 questions completes, XP, streak, stars, and progress still save, and there are no new console errors. Report honestly what you verified and what you could NOT verify.
+G13. End EVERY reply with: "PROGRESS: Part [x] done. Waiting for: [what I need to approve]. Next: [next part or finished]."
+G14. Show only changed code (diffs or snippets), except for new files. For every changed file, say in one or two sentences what changed and confirm that logic and scoring are untouched.
+G15. (For Parts H to L) Do not change the map image, the level nodes, the lock icons, the path, the region labels ("Island", "Forest", and so on), the map scrolling or zooming, the marker's position logic, or the marker's tap behavior. The marker keeps exactly the same size, position, and tap target as today.
+
+START NOW: read the existing 3D module and the sound manager, then work through Parts A to L.
+
+
+==================== PART A: PREPARATION (CHECK FIRST, ONLY CHANGE WHAT IS MISSING) ====================
+
+1. Reduced motion rule. On my device the system setting "reduce motion" is ON, and the module showed only posters. Make sure this rule exists (if it already exists, keep it and do not duplicate it):
+   - WebGL working: ALWAYS render the live 3D viewer, even when reduced motion is on. Fall back to a poster or SVG only when WebGL is unavailable, the device is low-end, the context is lost, or an error is caught.
+   - Reduced motion ON and the app toggle OFF: no AUTOMATIC motion (no idle episodes, no constant idle, no auto-sway, no particles). The beast stands in its default pose and the user can still rotate it by drag, keyboard, and buttons. Tapping still plays the short tap reaction and tap sound, because the user asked for it.
+   - Add a visible toggle "Gerakan hidup: aktif / nonaktif" in the detail dialog AND as a small switch at the top of the Beasts page. It defaults to the system setting, but when the user turns it ON, all animation (constant idle, idle episodes, auto-sway) runs even if the system says reduce motion. Save the choice in the existing settings storage.
+2. Sound manager. Find the existing sound manager and its public API, the mute switch, the volume setting, and how the AudioContext is unlocked on the first user gesture. You will ADD new sounds to it in Part E. Do not create a second AudioContext.
+3. Live viewer limit stays: at most 2 live canvases at the same time (the Active beast card in the grid plus the detail dialog). Every other card shows its poster. Every beast can be watched live by opening its detail dialog. Do not make all cards live.
+
+
+==================== PART B: THE BEHAVIOR MODEL (TIMERS AND STATES) ====================
+
+Each live viewer has a small state machine:
+  REST  ->  EPISODE  ->  REST        (after 15 seconds of stillness)
+  REST or EPISODE  ->  REACTION  ->  REST   (when tapped)
+
+One constant at the top of the module: IDLE_EPISODE_SECONDS = 15 (I can change it later).
+
+RULES
+B1. Stillness timer: counts up only while the viewer is visible on screen, the tab is visible, the beast is not locked, automatic motion is allowed (Part A), and the user is not dragging or pressing. It counts with the frame delta (limited to 0.05 s per frame), so a hidden tab does not count.
+B2. Any user input resets the timer to 0: tap, drag, keyboard rotate, rotate buttons, reset. The first episode starts 15 seconds after the viewer is mounted or after the last input, never immediately.
+B3. After an episode or a tap reaction finishes, the timer restarts from 0, so the next episode starts 15 seconds after the beast came to rest.
+B4. Interrupting: if the user taps or drags during an episode, the episode stops at once and blends smoothly (about 0.3 s) back to the resting pose, then the tap reaction (if it was a tap) plays. Never snap or teleport.
+B5. At the end of every episode and reaction, the beast is EXACTLY at its resting pose (position, rotation, scale, material glow, all particles hidden). Every part's resting pose is saved at build time and every frame sets "resting pose + animation offset", so nothing drifts after many repetitions.
+B6. Constant idle (breathing, blinking, weight shift) keeps running underneath, but is faded to 30 percent while an episode or reaction plays, so it does not fight the story.
+B7. Episodes are authored as short timelines (a list of timed segments with easing), driven by elapsed time, not frame count. No setTimeout and no setInterval for animation. No new objects inside the frame loop; particles and props (butterfly, sand puffs, droplets, embers, mist, sparkles) are created once at build time, hidden, and reused. The hard cap of 40 particle points per live viewer stays.
+B8. Movement room: episodes that move the beast (Rusty running, Sol hovering) stay inside a STAGE_RADIUS that fits on the pedestal or a slightly larger floor disc under it. If needed, enlarge the floor disc a little and zoom the camera out by at most 10 percent so the beast never leaves the canvas and never covers the card title. The card layout, texts, and buttons stay unchanged.
+B9. Locked beasts: no idle episode, no constant idle, no reaction, no sound.
+B10. Every beast builder (builders in models.ts) gets two more functions in its returned object: startEpisode() and stopEpisode(), next to the existing tap(), update(time, delta), and dispose(). Add the extra named parts each beast needs (listed in Part C) as small groups with their pivot at the joint. dispose() frees every new geometry, material, and texture, and stays safe to call twice.
+
+
+==================== PART C: THE EIGHT IDLE EPISODES (AFTER 15 SECONDS OF STILLNESS) ====================
+
+Every episode: smooth (eased), ends exactly at rest, has its own sound (Part E, sound "idle"), and is made only of transforms, pooled props, and pooled particles.
+
+1. Rusty the Forest Fox - "Mengejar Kupu-kupu" (about 7 seconds)
+   Extra parts: legFL, legFR, legBL, legBR (leg pivots at the shoulder and hip), a pooled low-poly butterfly (two wing pivots, palette sand and honey).
+   Story: a butterfly appears near Rusty and flutters in a slow circle around the pedestal at head height. Rusty drops into a run: the body bobs, the four legs swing in a gait cycle (diagonal pairs), the tail streams out behind, the head looks at the butterfly, and the body turns to face the direction of travel while it runs about 1.5 laps around the pedestal on a circle inside STAGE_RADIUS. At the end Rusty crouches and pounces (short jump forward), the butterfly flutters up and away and fades out, Rusty sits back down at the exact resting pose and does one small head tilt.
+2. Echo the Jungle Parrot - "Latihan Bersiul" (about 5 seconds)
+   Extra parts: footL, footR, a pooled set of 4 music-note shapes.
+   Story: Echo hops twice sideways on the pedestal (feet and body), faces front, puffs up a little, and sings a short whistled melody: the beak opens and closes in time with each note, the head bobs, one music note rises and fades for every note of the melody, and both wings flutter once at the last note. Then it fluffs and settles.
+3. Splash the Island Otter - "Putaran dan Cipratan" (about 5 seconds)
+   Extra parts: a pooled droplet set (use up to 12 droplets for the burst, within the particle cap).
+   Story: Splash tosses the coin up, spins once around its own axis on the wave disc (full 360 degree twirl, the tail swinging out), catches the coin, and the wave disc makes a small splash: the droplets burst outward in arcs, fall, and vanish. Then Splash shakes its head like shaking off water (fast small head rotation, whiskers flick).
+4. Zephyr the Desert Fennec - "Menggali Pasir" (about 5 seconds)
+   Extra parts: armL, armR (front paw pivots), a pooled sand puff set (up to 10 small sand-colored puffs).
+   Story: Zephyr crouches, the front paws dig quickly in alternation (fast small rotation), little sand puffs fly up and back and fade, then Zephyr pops its head up, both huge ears snap upright and swivel to listen, and it gives one small happy hop.
+5. Sol the Mountain Hawk - "Terbang Melayang" (about 6 seconds)
+   Extra parts: none beyond wingL and wingR (use the whole root to lift).
+   Story: Sol spreads and flaps its wings in strong beats, lifts off the rock about 0.3 units, hovers while flapping and slowly turns in a small half circle (stays inside STAGE_RADIUS), then glides back down with wings wide and lands at the exact resting pose, folds its wings with a small shrug.
+6. Aurelius the Celestial Griffin - "Raungan Megah" (about 5 seconds)
+   Extra parts: none beyond wingL, wingR, and the laurel leaves (use the root pitch for rearing).
+   Story: Aurelius rears up (root pitches back about 20 degrees, front of the body rising), spreads both wings wide, the head lifts and the beak opens in a proud cry, a gold glow runs through the laurel leaves one after another, a few gold shimmer points burst upward, then it lowers slowly and folds its wings.
+7. Ignis the Solar Phoenix - "Nyala Surya" (about 5 seconds)
+   Extra parts: none beyond the flame feathers, halo, and wings (use the pooled embers).
+   Story: Ignis spreads its wings, every flame feather flares (scale up about 25 percent, brighter glow), the halo spins faster and glows, Ignis rises slightly (about 0.15 units), a burst of embers shoots up and out and fades, then the flames calm down and it settles back onto its perch.
+8. Azure the Crystal Dragon - "Napas Kristal" (about 6 seconds)
+   Extra parts: a pooled crystal-mist set (up to 8 soft sparkles).
+   Story: Azure stands tall, takes a deep breath (chest grows), then exhales a glittering mist: sparkles drift out from the mouth, fade, and the crystals on the body light up one after another in a wave. The tail curls and uncurls, the lantern charm swings, and Azure settles back with a small satisfied nod.
+
+
+==================== PART D: THE EIGHT TAP REACTIONS (DIFFERENT FROM THE EPISODES) ====================
+
+A tap reaction takes about 600 to 900 ms, is ignored while another reaction is running (B4 applies if an episode is running), and always ends at the exact resting pose. All beasts start with the same small squash-and-stretch hop, then add their own move together with the tap sound (Part E, sound "tap").
+1. Rusty: tail wags very fast (3 to 4 quick swings), both ears perk up, head lifts, and Rusty barks (the mouth/jaw opens and closes with each bark).
+2. Echo: squawks (beak opens wide, head thrown back a little), both wings flap once strongly, and one music note pops out.
+3. Splash: chitters (head shakes fast and small, whiskers flick), tosses the coin up a short way and catches it (no full spin, no splash), a few droplets pop.
+4. Zephyr: both ears point straight forward and tremble, the nose twitches, Zephyr gives a short trill with its mouth slightly open, and one sound ring appears.
+5. Sol: wings spread wide for a moment, head snaps up, beak opens for a sharp cry.
+6. Aurelius: wings lift high for a moment, head raised, a quick golden shimmer runs through the laurel.
+7. Ignis: flame feathers puff up (scale about 15 percent) with a flash of glow and 6 embers pop out.
+8. Azure: crystals flash all at once, lantern swings, chest puffs and a small growl and chime, one sparkle pops out.
+Reduced motion: when automatic motion is off (Part A), the tap reaction is shortened to a small hop plus the sound, and no particles are used.
+
+
+==================== PART E: THE SOUNDS (EACH BEAST SOUNDS LIKE ITS CHARACTER) ====================
+
+RULES
+E1. Add to the EXISTING sound manager one new function: playBeastSound(beastId, kind), where kind is "tap" or "idle". It must use the manager's own AudioContext, master volume, and mute setting. Muted means nothing plays. No new audio files, no copyrighted audio: everything is synthesized with Web Audio oscillators, noise, filters, and envelopes.
+E2. Same musical key and the same instrument family as the existing sounds (warm, organic, adventure). If the manager defines a key or scale, use it. If it does not, use C major pentatonic for all melodic parts. Animal calls are playful and cute, never scary, never harsh.
+E3. Loudness: normalize so no beast sound is louder than the existing correct/combo sounds. "idle" sounds play at about 60 percent of the loudness of "tap" sounds, so they never startle. Short envelopes with a fast fade-out at the end, no clicks or pops.
+E4. Only ONE beast sound at a time. If a new sound starts, fade the previous one out in about 30 ms. A tap sound always wins over an idle sound.
+E5. Autoplay: if the AudioContext is still locked (the user has not touched the page yet), skip the sound silently and do not throw. Never try to resume the context from a timer; only the existing first-gesture unlock may do it.
+E6. Idle sounds play ONLY for the "audible" viewer: the detail dialog if it is open, otherwise the Active beast card. The other live viewer may animate but stays silent. Idle sounds never play while the tab is hidden, while the beast is locked, or when automatic motion is off. Tap sounds always play (unless muted) for the beast that was tapped.
+E7. Haptics: if the existing haptic setting is on, add a very light vibration (about 10 ms) on tap. Idle episodes never vibrate.
+E8. Each sound is timed to its animation: the sound starts when the matching movement starts (bark with the first jaw opening, whistle notes with the beak opening, and so on).
+
+THE SIXTEEN SOUNDS (instrument idea, notes or pitch movement, duration)
+1. Rusty tap "gonggongan kecil": 3 quick bright yips, each a short triangle/square wave with a fast upward pitch slide (about 500 to 900 Hz), 90 ms each, 60 ms apart, softened with a low-pass filter. About 450 ms total.
+   Rusty idle "riang mengejar": a happy chain of 5 to 6 higher yips with rising pitch while he runs (one per half lap), ending with a short pounce "hup" (a quick downward pitch blip) and a tiny cheerful chirp when the butterfly flies away. About 6 seconds total, sparse.
+2. Echo tap "squawk": a short sawtooth squawk through a band-pass filter sweeping upward (about 700 to 1100 Hz), 150 ms, followed by a two-note whistle "wee-woo" (sine, falling), about 500 ms total.
+   Echo idle "siulan melodi": a 4 to 5 note whistled melody on the key's pentatonic notes (sine with light vibrato, each note 250 to 350 ms), ending with a happy squawk. About 2 seconds, in time with the beak movements.
+3. Splash tap "cericit": a fast chittering of 3 pulses (triangle, 1200 to 1800 Hz with quick pitch wobble, 60 ms each), plus a tiny water "blip" (sine dropping from 800 to 300 Hz, 80 ms). About 400 ms.
+   Splash idle "cipratan": a playful rising chitter during the twirl, then a splash (band-passed noise burst with a quick decay, 150 to 200 ms) when the coin is caught, then a small "shake" tremolo flutter. About 1.5 seconds.
+4. Zephyr tap "trill kecil": a soft high trill (sine at 900 to 1300 Hz with fast amplitude modulation at about 30 Hz), 350 ms, gentle.
+   Zephyr idle "menggali": soft scratchy digging (filtered noise pulses, about 8 pulses per second for 2 seconds), then a happy two-note chirp when it pops up. About 3 seconds total.
+5. Sol tap "kriik tajam": one short sharp cry (sawtooth through a band-pass filter, falling from about 2200 to 1400 Hz), 350 ms, softened so it is not piercing.
+   Sol idle "jeritan melayang": wing whooshes (noise swells, in rhythm with the flaps) and one long cry "kee-yeeer" (falling pitch, about 900 ms) during the hover. About 4 seconds total.
+6. Aurelius tap "seruan agung": an eagle-like cry (about 1800 to 1200 Hz falling, 250 ms) layered with a soft lion-like growl (sawtooth at about 110 Hz, low-pass filtered, 300 ms) and a tiny gold chime. About 500 ms.
+   Aurelius idle "raungan megah": a warm horn-like note (triangle, two stacked fifths in the key, about 1 second, slow attack) with a deep soft rumble underneath, and a golden shimmer chime as the laurel glows. About 2 seconds.
+7. Ignis tap "desis api": a fiery whoosh (band-passed noise sweeping upward from about 400 to 3000 Hz, 250 ms) followed by a bright two-note trill (sine, rising). About 450 ms.
+   Ignis idle "nyala surya": crackling fire (random short noise ticks with a low-pass filter for about 1 second), a rising ethereal bird song (sine arpeggio of 4 notes in the key, about 1 second), and a soft chime on the ember burst. About 3 seconds.
+8. Azure tap "denting kristal": a two-note glass chime (sine and triangle with slightly inharmonic overtones, about 800 to 1600 Hz, bell-like decay) plus a tiny cute growl (sawtooth at about 90 Hz, low-pass filtered, 200 ms). About 500 ms.
+   Azure idle "napas berkilau": a soft breathy exhale (low-passed noise, about 700 ms) followed by an ascending glass-chime arpeggio of 5 notes timed to the crystals lighting up one after another. About 3 seconds.
+
+Add the small cue for the beast-selection pop ("Pilih") only if it does not exist yet; never change its logic.
+
+
+==================== PART F: DEBUG PANEL AND TEST HELPERS (TO PROVE IT WORKS) ====================
+
+Keep or extend the on-screen debug panel on the Beasts page (small text, bottom of the screen). It shows, for each of the 8 beasts: the mode (live, poster, svg, or old2d) and the reason, the state (REST, EPISODE, or REACTION), a countdown "episode in N s", and the name of the last sound played with the time. It also shows "WebGL: yes/no", "Gerakan hidup: aktif/nonaktif", the audio state (locked, running, or muted), and any caught error message in plain text.
+Add two small test buttons in the panel (visible only while the panel is visible): "Putar idle sekarang" (starts the idle episode of the beasts that are live right now, so I do not have to wait 15 seconds) and "Tes suara tap / idle" (plays the tap or idle sound of the beast that is open in the detail dialog). Both go through the normal code paths, they only skip the timer.
+Keep the panel until I confirm it works.
+
+
+==================== PART G: VERIFY THE BEASTS (PARTS A TO F) ====================
+
+Check by reading the code (and by running it if you can):
+- All 8 builders now return startEpisode, stopEpisode, tap, update, and dispose; every part listed in Part C exists, with its pivot at the joint.
+- The timer starts at 15 s of stillness, resets on every input, ignores hidden tabs, and restarts after every episode and tap.
+- Interrupting an episode by a tap or drag blends back smoothly and never leaves a part, prop, or particle behind.
+- After 20 repetitions of an episode, every part is back at exactly its resting pose (no drift).
+- No "new" object creation and no geometry changes inside the frame loop; at most 40 particle points per viewer; at most 2 live canvases; dispose() twice does not crash; entering and leaving the Beasts page 10 times leaves no extra canvases, loops, listeners, or sounds.
+- Sound: 16 distinct sounds exist and play through the existing manager; muted means silence; a locked AudioContext causes no error; only one beast sound at a time; idle sounds only for the audible viewer; tap sounds work under reduced motion.
+- Reduced motion ON with the toggle OFF: live 3D renders, no automatic motion, tap still reacts. Toggle ON: everything animates.
+- Locked beasts: silhouette only, no motion, no sound.
+
+Verify at 320, 375, 412, 768, 1024, and 1440 widths, in portrait and landscape:
+- Rusty stays inside the canvas while running and never covers the card title; Sol's hover stays inside the canvas.
+- Vertical swipes on a canvas still scroll the page; horizontal drags still rotate the beast.
+- A full level of 10 questions completes; progress saves; no new console errors; the app builds.
+If you cannot test on a real phone, use browser device emulation and say exactly which items you could NOT verify.
+
+Do NOT write the final report yet. Continue with Parts H to L. The QUALITY GATE and the ONE final report come at the end of Part L.
+
+
+==================== PART H: FIND WHAT TO REPLACE ON THE MAP ====================
+
+1. Find the exact component and the lines that draw the marker on the map (the circle with the pointer tail and the fox icon inside). Report the file path and the lines, and how the marker decides which icon to show.
+2. Find where the app stores which beast is Active (the stored value that the Beasts menu changes with "Pilih"). Report the store or hook, its value format, and how the map can read it and react when it changes.
+3. Search the whole project for other places that show the same beast icon (for example the header, profile, dialogs, or lists). Do NOT change them in this task. List them in the final report so I can decide later.
+4. Check how the existing 3D module exposes the beast builders and the poster generator (shared renderer). Report what you can reuse. Do not create a second WebGL renderer.
+
+
+==================== PART I: THE HEAD PICTURE GENERATOR (IN src/beasts3d/) ====================
+
+Add ONE new function to the renderer manager (for example getHeadIcon(beastId, sizePx)) that returns a ready picture (a blob URL or data URL) of the beast's head, made with the SAME shared renderer and the SAME beast builders that make the posters and live viewers. The head icon must look like the 3D beast in the Beasts menu, not like a new design.
+
+HOW THE HEAD IS FRAMED
+- Build the beast in its resting pose at time 0 (eyes open, no particles, no props floating, no music notes, droplets, embers, sound rings, or butterfly visible).
+- Hide the body, limbs, pedestal, floor disc, and blob shadow for this render. Show only the head and its accessories (ears, crest, horns, beak, goggles, headphones, snorkel mask, cap, laurel wreath, halo, scarf near the neck). If hiding the body leaves a hard cut at the neck, hide it so the neck ends in a clean rounded bottom edge, or let a small part of the shoulders show.
+- Aim the camera at the center of the head (use the bounding box of the head group and its accessories), looking from the 3/4 front view (the same default view as the posters), with the same toon shading, outline, and rim light, and a transparent background.
+- Fit the whole head INSIDE a circle: the head and all its accessories must fit inside about 86 percent of the picture's width and height, so nothing is cut off when the picture is shown inside the round marker. Use a margin per beast, because their shapes differ: tall ears (Fennec, Fox), a tall crest (Phoenix), horns (Dragon), a wide halo (Phoenix), a wreath (Griffin), a beak (Parrot, Hawk). Keep this as a small config table (one entry per beast) so I can fine-tune the zoom and the vertical offset later.
+- Picture size: render at 256 x 256 pixels (device pixel ratio does not change this), antialiased, with premultiplied alpha handled correctly so there is no dark or white fringe around the edge.
+- Use the shared renderer in a short, synchronous render pass (one picture per call), then restore the renderer's size and state so the live viewers and posters are not affected. Dispose every temporary geometry, material, texture, and render target you create.
+
+CACHE
+- Keep the finished pictures in memory and in the existing storage under a version key (separate from the poster cache, for example "beastHeadIcon_v1"), so the same picture is reused on later visits and after a reload. Changing the version key must invalidate old pictures.
+- Generate the picture only for the Active beast first. Generate the other beasts lazily when the browser is idle (requestIdleCallback, with a setTimeout fallback), one at a time, never blocking the map.
+
+LAZY LOADING
+- The map must not pull the whole 3D library into the main bundle. Load the 3D module with a dynamic import AFTER the map has painted. Until the head picture is ready, the marker keeps showing what it shows today (the existing icon), with the same size, so there is no layout shift and no flash of an empty circle.
+
+FALLBACKS (the map must never be blank or crash)
+- If WebGL is unavailable, the device is low-end, the dynamic import fails, or rendering throws an error: show a flat SVG head of the active beast in the same palette (use or extend the existing fallback SVG set: a head-only version per beast). If that also fails, keep the existing icon from today.
+- If the active beast value is missing or unknown, show the existing icon from today.
+
+
+==================== PART J: SHOW IT ON THE MAP MARKER ====================
+
+1. In the marker component, replace ONLY the inner icon with the head picture of the active beast: an <img> that fills the inner circle (border-radius 50 percent, object-fit: cover), with draggable="false" and user-select: none. The marker's ring, border, white background, shadow, pointer tail, size, position, and tap behavior stay exactly as they are. Do not change how the marker moves along the path.
+2. Alt text in Indonesian: "Posisi kamu: " followed by the beast's name. The marker must stay accessible exactly as it is today (same role, label, and focus behavior), only with the new picture.
+3. Update when the active beast changes: read the active-beast store with the existing mechanism (hook or subscription). After the user selects another beast in the Beasts menu and returns to the map, the marker shows the new head. If the new picture is not ready yet, keep the old picture until it is, then cross-fade (about 200 ms). Never show an empty circle.
+4. Small motion: a short "pop" (scale 0.85 to 1.05 to 1, about 300 ms) when the picture changes. With reduced motion on, no pop and no cross-fade, just swap the picture.
+5. Do not use a live WebGL canvas on the map. The marker uses only the finished picture, so the rule "at most 2 live canvases at the same time" stays true.
+6. Make sure the picture is sharp on phones: the marker is small (about 40 to 48 CSS pixels), the picture is 256 x 256, so it stays crisp at device pixel ratio 3. Use image-rendering: auto and no extra blur or filters.
+
+
+==================== PART K: DEBUG CHIP ON THE MAP (TO PROVE IT WORKS) ====================
+
+Add a tiny temporary debug chip on the map screen (small text, near the marker or in a corner, not covering the level nodes) that shows: the active beast id, the picture source ("cache", "rendered", "svg", or "old icon"), and the reason if a fallback was used (WebGL unavailable, low-end device, import failed, error caught, unknown beast). Also write the same information with console.log("[headicon]", ...). Keep the chip until I confirm it works.
+
+
+==================== PART L: VERIFY THE MAP ICON AND FINAL REPORT ====================
+
+Check by reading the code (and by running it if you can):
+- All 8 beasts produce a head picture that fits inside the circle with nothing cut off (ears, crest, horns, halo, wreath, beak, accessories).
+- No temporary geometry, material, texture, or render target is left after generating a picture (generate all 8 in a row and check that renderer.info.memory does not grow).
+- The live viewers and posters on the Beasts page still render correctly after head pictures were generated (renderer size and state are restored).
+- The map's first paint is not delayed and the main bundle does not grow (report the bundle size before and after, if you can measure it).
+- Reload keeps the picture from the cache; changing the version key regenerates it.
+- Fallbacks: simulate WebGL unavailable, a failed dynamic import, and a thrown error; the marker shows the SVG head or the old icon, never an empty circle and never a crash.
+
+Verify at 320, 375, 412, 768, 1024, and 1440 widths, in portrait and landscape:
+- The marker has the same size, position, and tap behavior as before; the picture is round, sharp, and centered; no layout shift when the picture appears.
+- Select each of the 8 beasts that I can select (Rusty and Echo now, and the others if unlocked for testing), go back to the map, and confirm that the marker shows the matching head.
+- Map scrolling, zooming, level nodes, lock icons, and region labels are unchanged. A full level of 10 questions completes; progress saves; no new console errors; the app builds.
+If you cannot test on a real phone, use browser device emulation and say exactly which items you could NOT verify.
+
+Run the QUALITY GATE. Then write the ONE FINAL REPORT: what was completed per part (A to L); the list of files created or changed; for each of the 8 beasts, a one-line description of its idle episode, its tap reaction, and its two sounds; the other places in the app that still show the old beast icon (from Part H, item 3); ASSUMPTIONS; what was intentionally left untouched; and 12 manual checks I should do on my phone (including: wait 15 seconds without touching and watch the episode, tap each beast, turn the sound on and off, turn "Gerakan hidup" on and off, open the map, select another beast in the Beasts menu, return to the map, reload the page, and turn the network off and reload).
