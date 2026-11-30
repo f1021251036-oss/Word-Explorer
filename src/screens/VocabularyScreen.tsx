@@ -10,6 +10,7 @@ import { MidnightCountdown } from '../components/MidnightCountdown';
 import { getDailyWordsOfTheDay } from '../data/questionGenerator';
 import type { VocabularyItem } from '../data/vocabCatalog';
 import { getTodayIsoDate } from '../utils/sound';
+import { useT } from '../i18n/strings';
 
 interface VocabularyScreenProps {
   allVocabulary: VocabularyItem[];
@@ -45,6 +46,7 @@ export function VocabularyScreen({
   onToggleLearned,
   onSpeak,
 }: VocabularyScreenProps) {
+  const { t } = useT();
   const todayIso = getTodayIsoDate();
   const dailyWords = useMemo(
     () => getDailyWordsOfTheDay(allVocabulary, todayIso),
@@ -58,11 +60,11 @@ export function VocabularyScreen({
         <header className="section-header-row">
           <div>
             <h1 className="section-title">Explorer Lexicon</h1>
-            <p className="section-subtitle">
-              Kamus saku petualangan — pelajari pelafalan, arti, dan contoh kalimat.
-            </p>
+            <p className="section-subtitle">{t('lex.subtitle')}</p>
           </div>
-          <span className="pill-badge pill-badge--available">{filteredVocabulary.length} Kata</span>
+          <span className="pill-badge pill-badge--available">
+            {t('lex.wordCount', { count: filteredVocabulary.length })}
+          </span>
         </header>
 
         {/* Words of the Day Strip */}
@@ -71,10 +73,10 @@ export function VocabularyScreen({
             <div className="daily-words-head">
               <div className="daily-words-title">
                 <span aria-hidden="true">☀️</span>
-                <h2>KATA HARI INI</h2>
+                <h2>{t('lex.wotdHeading')}</h2>
               </div>
               <span className="daily-words-timer">
-                Kata baru: <MidnightCountdown />
+                {t('lex.newWordsPrefix')} <MidnightCountdown />
               </span>
             </div>
             <div className="daily-words-grid">
@@ -85,13 +87,15 @@ export function VocabularyScreen({
                     <button
                       type="button"
                       className="speak-btn"
-                      aria-label={`Dengarkan pelafalan ${item.word}`}
+                      aria-label={t('lex.pronounceAria', { word: item.word })}
                       onClick={() => onSpeak(item.word)}
                     >
                       <VolumeUpIcon size={18} />
                     </button>
                   </div>
-                  <p className="daily-word-meaning">Arti: {item.indonesian}</p>
+                  <p className="daily-word-meaning">
+                    {t('lex.meaningPrefix')} {item.indonesian}
+                  </p>
                   {item.exampleSentence && (
                     <p className="daily-word-example">&ldquo;{item.exampleSentence}&rdquo;</p>
                   )}
@@ -109,8 +113,8 @@ export function VocabularyScreen({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Cari kata Inggris atau artinya..."
-              aria-label="Cari kosakata"
+              placeholder={t('lex.searchPlaceholder')}
+              aria-label={t('lex.searchAria')}
               className="lexicon-search-input"
               data-testid="vocab_search_field"
             />
@@ -119,7 +123,7 @@ export function VocabularyScreen({
           <div
             className="chip-scroll-row"
             role="tablist"
-            aria-label="Filter kategori kosakata"
+            aria-label={t('lex.filterAria')}
             data-lenis-prevent=""
           >
             {CATEGORIES.map((category) => {
@@ -144,7 +148,7 @@ export function VocabularyScreen({
         {filteredVocabulary.length === 0 ? (
           <div className="empty-state-card">
             <p style={{ margin: 0, fontWeight: 600 }}>
-              Tidak ditemukan kosakata untuk pencarian &ldquo;{searchQuery}&rdquo;.
+              {t('lex.emptySearch', { query: searchQuery })}
             </p>
           </div>
         ) : (
@@ -168,7 +172,7 @@ export function VocabularyScreen({
                       <button
                         type="button"
                         className="speak-btn"
-                        aria-label={`Dengarkan ${vocab.word}`}
+                        aria-label={t('lex.listenAria', { word: vocab.word })}
                         onClick={() => onSpeak(vocab.word)}
                       >
                         <VolumeUpIcon size={18} />
@@ -178,8 +182,8 @@ export function VocabularyScreen({
                         className={`learned-toggle-btn ${vocab.isLearned ? 'is-learned' : ''}`}
                         aria-label={
                           vocab.isLearned
-                            ? `Tandai ${vocab.word} belum dikuasai`
-                            : `Tandai ${vocab.word} sudah dikuasai`
+                            ? t('lex.markUnlearnedAria', { word: vocab.word })
+                            : t('lex.markLearnedAria', { word: vocab.word })
                         }
                         aria-pressed={vocab.isLearned}
                         onClick={() => onToggleLearned(vocab.id)}

@@ -1,5 +1,12 @@
 import { INITIAL_VOCABULARY, type Question, type VocabularyItem } from '../data/vocabCatalog';
 import {
+  getLocalizedRootHint,
+  getLocalizedSkillCopy,
+  localizeQuestionForUi,
+  tFor,
+  type UiLang,
+} from '../i18n/strings';
+import {
   BEAST_SKILLS_CONFIG,
   getSkillById,
   getSkillsForBeast,
@@ -220,7 +227,10 @@ export function findWordHuntPath(question: Question): Array<[number, number]> | 
   return null;
 }
 
-export function describeWordHuntZone(question: Question): {
+export function describeWordHuntZone(
+  question: Question,
+  lang: UiLang = 'id'
+): {
   directionLabel: string;
   zoneLabel: string;
 } | null {
@@ -233,17 +243,28 @@ export function describeWordHuntZone(question: Question): {
   const dr = Math.sign(last[0] - first[0]);
   const dc = Math.sign(last[1] - first[1]);
 
-  let directionLabel = 'mendatar';
+  let directionLabel = lang === 'en' ? 'horizontal' : 'mendatar';
   if (dr !== 0 && dc !== 0) {
     directionLabel = 'diagonal';
   } else if (dr !== 0) {
-    directionLabel = 'menurun';
+    directionLabel = lang === 'en' ? 'vertical' : 'menurun';
   }
 
   const avgRow = (first[0] + last[0]) / 2;
   const rows = grid.length;
   const ratio = avgRow / Math.max(1, rows - 1);
-  const zoneLabel = ratio < 0.34 ? 'bagian atas' : ratio <= 0.67 ? 'bagian tengah' : 'bagian bawah';
+  const zoneLabel =
+    lang === 'en'
+      ? ratio < 0.34
+        ? 'top section'
+        : ratio <= 0.67
+        ? 'middle section'
+        : 'bottom section'
+      : ratio < 0.34
+      ? 'bagian atas'
+      : ratio <= 0.67
+      ? 'bagian tengah'
+      : 'bagian bawah';
 
   return { directionLabel, zoneLabel };
 }
@@ -344,7 +365,8 @@ export function getSkillAvailability(
   question: Question,
   ctx: QuestionAttemptContext,
   nowMs = Date.now(),
-  hasSpeechVoice = true
+  hasSpeechVoice = true,
+  lang: UiLang = 'id'
 ): SkillAvailability {
   const usedCount = ctx.skillUsage[skill.id] ?? 0;
   const remainingUses = skill.usesPerLevel < 0 ? null : Math.max(0, skill.usesPerLevel - usedCount);
@@ -354,12 +376,13 @@ export function getSkillAvailability(
     skill.mechanic === 'SECOND_CHANCE' &&
     ctx.secondChanceArmed &&
     ctx.questionSkillUsedId === skill.id;
+  const notApplicableReason = tFor(lang, 'skill.notApplicable');
 
   // S5: Master level (hintsEnabled === false) disables all skills except AUDIO_ASSIST
   if (!question.hintsEnabled && skill.mechanic !== 'AUDIO_ASSIST') {
     return {
       allowed: false,
-      reason: 'Tanpa bantuan di level ini',
+      reason: tFor(lang, 'skill.noHintsMaster'),
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -369,7 +392,7 @@ export function getSkillAvailability(
   if (skill.applicableScope === 'prelevel') {
     return {
       allowed: false,
-      reason: 'Dipakai sebelum level dimulai',
+      reason: tFor(lang, 'skill.prelevelOnly'),
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -379,7 +402,7 @@ export function getSkillAvailability(
   if (ctx.isAnswerChecked) {
     return {
       allowed: false,
-      reason: 'Jawaban sudah diperiksa',
+      reason: tFor(lang, 'skill.alreadyChecked'),
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -390,7 +413,7 @@ export function getSkillAvailability(
     if (ctx.questionSkillUsedId === skill.id && skill.mechanic === 'SECOND_CHANCE') {
       return {
         allowed: false,
-        reason: isArmed ? 'Siaga di soal ini' : 'Sudah dipakai di soal ini',
+        reason: isArmed ? tFor(lang, 'skill.armedHere') : tFor(lang, 'skill.usedHere'),
         remainingUses,
         cooldownRemainingMs,
         isArmed,
@@ -398,7 +421,7 @@ export function getSkillAvailability(
     }
     return {
       allowed: false,
-      reason: 'Maks 1 skill per soal',
+      reason: tFor(lang, 'skill.maxOnePerQuestion'),
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -408,7 +431,7 @@ export function getSkillAvailability(
   if (remainingUses !== null && remainingUses <= 0) {
     return {
       allowed: false,
-      reason: 'Habis di level ini',
+      reason: tFor(lang, 'skill.outOfUses'),
       remainingUses: 0,
       cooldownRemainingMs,
       isArmed,
@@ -418,7 +441,7 @@ export function getSkillAvailability(
   if (cooldownRemainingMs > 0) {
     return {
       allowed: false,
-      reason: `Tunggu ${Math.ceil(cooldownRemainingMs / 1000)}d`,
+      reason: tFor(lang, 'skill.waitSeconds', { sec: Math.ceil(cooldownRemainingMs / 1000) }),
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -428,7 +451,7 @@ export function getSkillAvailability(
   if (!skill.applicableTypes.includes(question.type)) {
     return {
       allowed: false,
-      reason: 'Tidak berlaku di soal ini',
+      reason: notApplicableReason,
       remainingUses,
       cooldownRemainingMs,
       isArmed,
@@ -443,31 +466,37 @@ export function getSkillAvailability(
       if (question.type === 'CATEGORY_SORT') {
         const bucketsCount = Object.keys(question.categoryBuckets ?? {}).length;
         if (bucketsCount < 3) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       } else if (question.type === 'DRAG_AND_MATCH') {
         const pairs = question.matchingPairs ?? {};
         const totalPairs = Object.keys(pairs).length;
         if (count >= 2 && totalPairs < 4) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
         if (totalPairs - count < 2) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
         if (!ctx.matchingSelectedEnglish) {
-          return { allowed: false, reason: 'Pilih 1 kata Inggris dulu', remainingUses, cooldownRemainingMs, isArmed };
+          return {
+            allowed: false,
+            reason: tFor(lang, 'skill.pickEnglishFirst'),
+            remainingUses,
+            cooldownRemainingMs,
+            isArmed,
+          };
         }
       } else if (question.type === 'PICTURE_TAP') {
         const opts = question.pictureOptions ?? [];
         const wrongCount = opts.filter((o) => o.label !== question.correctAnswer).length;
         if (opts.length < (count === 2 ? 4 : 3) || wrongCount < count || opts.length - count < 2) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       } else {
         const opts = question.options ?? [];
         const wrongCount = opts.filter((o) => o !== question.correctAnswer).length;
         if (opts.length < (count === 2 ? 4 : 3) || wrongCount < count || opts.length - count < 2) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       }
       break;
@@ -476,16 +505,16 @@ export function getSkillAvailability(
     case 'FIRST_STEP': {
       if (question.type === 'WORD_HUNT') {
         if (!findWordHuntPath(question)) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       } else if (question.type === 'SENTENCE_BUILDER') {
         const firstToken = (question.orderedSentence ?? question.correctAnswer).trim().split(/\s+/)[0];
         if (!firstToken) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       } else {
         if (!question.correctAnswer.trim()) {
-          return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+          return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
         }
       }
       break;
@@ -495,7 +524,7 @@ export function getSkillAvailability(
       if (!hasSpeechVoice) {
         return {
           allowed: false,
-          reason: 'Suara Inggris tidak tersedia di peramban ini',
+          reason: tFor(lang, 'skill.noEnglishVoice'),
           remainingUses,
           cooldownRemainingMs,
           isArmed,
@@ -510,7 +539,7 @@ export function getSkillAvailability(
       if (!masked) {
         return {
           allowed: false,
-          reason: 'Tidak berlaku di soal ini',
+          reason: notApplicableReason,
           remainingUses,
           cooldownRemainingMs,
           isArmed,
@@ -521,7 +550,7 @@ export function getSkillAvailability(
 
     case 'LETTER_SIEVE': {
       if (!question.gridLetters || !findWordHuntPath(question)) {
-        return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+        return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
       }
       break;
     }
@@ -530,11 +559,11 @@ export function getSkillAvailability(
       const placedCount =
         question.type === 'SENTENCE_BUILDER'
           ? ctx.sentenceBuilderSlots.length
-          : ctx.scrambledSlots.length;
+          : ctx.scrambledSlots.filter((ch) => ch.length > 0).length;
       if (placedCount === 0) {
         return {
           allowed: false,
-          reason: 'Susun minimal 1 keping dulu',
+          reason: tFor(lang, 'skill.placeOnePieceFirst'),
           remainingUses,
           cooldownRemainingMs,
           isArmed,
@@ -544,8 +573,8 @@ export function getSkillAvailability(
     }
 
     case 'DIRECTION_SCOUT': {
-      if (!describeWordHuntZone(question)) {
-        return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+      if (!describeWordHuntZone(question, lang)) {
+        return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
       }
       break;
     }
@@ -555,7 +584,7 @@ export function getSkillAvailability(
       if (!isRootHintSafe(rootHint, question.targetWord, vocab?.indonesian ?? '')) {
         return {
           allowed: false,
-          reason: 'Tidak berlaku di soal ini',
+          reason: notApplicableReason,
           remainingUses,
           cooldownRemainingMs,
           isArmed,
@@ -566,14 +595,14 @@ export function getSkillAvailability(
 
     case 'CLUE_BOOST': {
       if (!question.clue && !question.hint && !question.clue2) {
-        return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+        return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
       }
       break;
     }
 
     case 'CATEGORY_HINT': {
       if (!vocab?.partOfSpeech && !vocab?.category) {
-        return { allowed: false, reason: 'Tidak berlaku di soal ini', remainingUses, cooldownRemainingMs, isArmed };
+        return { allowed: false, reason: notApplicableReason, remainingUses, cooldownRemainingMs, isArmed };
       }
       break;
     }
@@ -582,7 +611,7 @@ export function getSkillAvailability(
       if (ctx.secondChanceAttemptedOnCurrent) {
         return {
           allowed: false,
-          reason: 'Sudah digunakan di percobaan ini',
+          reason: tFor(lang, 'skill.alreadyUsedAttempt'),
           remainingUses,
           cooldownRemainingMs,
           isArmed,
@@ -606,9 +635,12 @@ export function getSkillAvailability(
 export function computeSkillEffect(
   skill: BeastSkillConfig,
   question: Question,
-  ctx: QuestionAttemptContext
+  ctx: QuestionAttemptContext,
+  lang: UiLang = 'id'
 ): ActiveQuestionSkillEffect | null {
   const vocab = findVocabForQuestion(question);
+  const skillTitle = getLocalizedSkillCopy(skill, lang).name;
+  const localizedQ = lang === 'en' ? localizeQuestionForUi(question, vocab, 'en') : question;
 
   switch (skill.mechanic) {
     case 'ELIMINATE': {
@@ -625,8 +657,11 @@ export function computeSkillEffect(
           mechanic: 'ELIMINATE',
           eliminatedIndoOptions: wrongCandidates.slice(0, Math.min(count, wrongCandidates.length)),
           eliminatedForEnglish: selectedEng,
-          bannerTitle: skill.nameId,
-          bannerText: `1 pasangan salah untuk "${selectedEng}" dipudarkan.`,
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? `1 wrong match for "${selectedEng}" faded.`
+              : `1 pasangan salah untuk "${selectedEng}" dipudarkan.`,
         };
       }
 
@@ -639,8 +674,11 @@ export function computeSkillEffect(
           skillId: skill.id,
           mechanic: 'ELIMINATE',
           eliminatedOptions: wrongs.slice(0, maxEliminate),
-          bannerTitle: skill.nameId,
-          bannerText: `${maxEliminate} pilihan salah disingkirkan.`,
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? `${maxEliminate} wrong option${maxEliminate > 1 ? 's' : ''} removed.`
+              : `${maxEliminate} pilihan salah disingkirkan.`,
         };
       }
 
@@ -652,8 +690,11 @@ export function computeSkillEffect(
         skillId: skill.id,
         mechanic: 'ELIMINATE',
         eliminatedOptions: wrongs.slice(0, maxEliminate),
-        bannerTitle: skill.nameId,
-        bannerText: `${maxEliminate} pilihan salah disingkirkan.`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? `${maxEliminate} wrong option${maxEliminate > 1 ? 's' : ''} removed.`
+            : `${maxEliminate} pilihan salah disingkirkan.`,
       };
     }
 
@@ -665,8 +706,11 @@ export function computeSkillEffect(
           skillId: skill.id,
           mechanic: 'FIRST_STEP',
           wordHuntPulseCoord: path[0],
-          bannerTitle: skill.nameId,
-          bannerText: 'Petak huruf pertama kata target ditandai sesaat.',
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? 'First letter tile of the target word pulsed briefly.'
+              : 'Petak huruf pertama kata target ditandai sesaat.',
         };
       }
       if (question.type === 'SENTENCE_BUILDER') {
@@ -676,8 +720,11 @@ export function computeSkillEffect(
           skillId: skill.id,
           mechanic: 'FIRST_STEP',
           highlightSentenceChipToken: firstToken,
-          bannerTitle: skill.nameId,
-          bannerText: `Keping kata pembuka ditandai: "${firstToken}".`,
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? `Opening word chip highlighted: "${firstToken}".`
+              : `Keping kata pembuka ditandai: "${firstToken}".`,
         };
       }
       const firstChar = question.correctAnswer.trim().toUpperCase()[0];
@@ -686,8 +733,11 @@ export function computeSkillEffect(
         skillId: skill.id,
         mechanic: 'FIRST_STEP',
         lockScrambledFirstChar: firstChar,
-        bannerTitle: skill.nameId,
-        bannerText: `Huruf pertama "${firstChar}" dikunci di posisi awal.`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? `First letter "${firstChar}" locked in position 1.`
+            : `Huruf pertama "${firstChar}" dikunci di posisi awal.`,
       };
     }
 
@@ -701,8 +751,11 @@ export function computeSkillEffect(
             text: question.audioPromptWord ?? question.targetWord,
             rate: 0.6,
           },
-          bannerTitle: skill.nameId,
-          bannerText: 'Audio kata diputar ulang dengan tempo lambat (0,6x).',
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? 'Word audio replayed at slow speed (0.6x).'
+              : 'Audio kata diputar ulang dengan tempo lambat (0,6x).',
         };
       }
       if (question.type === 'FILL_BLANK') {
@@ -714,8 +767,11 @@ export function computeSkillEffect(
             text: question.sentenceWithBlank ?? question.prompt,
             rate: 0.88,
           },
-          bannerTitle: skill.nameId,
-          bannerText: 'Kalimat dibacakan dengan bunyi nada pada bagian rumpang.',
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? 'Sentence read aloud with a tone at the blank.'
+              : 'Kalimat dibacakan dengan bunyi nada pada bagian rumpang.',
         };
       }
       return {
@@ -723,11 +779,14 @@ export function computeSkillEffect(
         mechanic: 'AUDIO_ASSIST',
         audioAction: {
           kind: 'prompt',
-          text: question.subText ? `${question.prompt}. ${question.subText}` : question.prompt,
+          text: localizedQ.subText ? `${localizedQ.prompt}. ${localizedQ.subText}` : localizedQ.prompt,
           rate: 0.9,
         },
-        bannerTitle: skill.nameId,
-        bannerText: 'Pertanyaan dibacakan ulang dengan suara.',
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? 'Question prompt read aloud.'
+            : 'Pertanyaan dibacakan ulang dengan suara.',
       };
     }
 
@@ -738,8 +797,9 @@ export function computeSkillEffect(
       return {
         skillId: skill.id,
         mechanic: 'MASKED_EXAMPLE',
-        bannerTitle: skill.nameId,
-        bannerText: `Contoh penggunaan: "${masked}"`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en' ? `Example sentence: "${masked}"` : `Contoh penggunaan: "${masked}"`,
       };
     }
 
@@ -763,8 +823,11 @@ export function computeSkillEffect(
         skillId: skill.id,
         mechanic: 'LETTER_SIEVE',
         wordHuntSieveKeepCoords: keepKeys,
-        bannerTitle: skill.nameId,
-        bannerText: 'Petak huruf yang tidak termasuk kata target dipudarkan.',
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? 'Grid tiles not used by the target word are dimmed.'
+            : 'Petak huruf yang tidak termasuk kata target dipudarkan.',
       };
     }
 
@@ -783,13 +846,19 @@ export function computeSkillEffect(
           skillId: skill.id,
           mechanic: 'PARTIAL_CHECK',
           partialSentenceCorrectIndices: correctIndices,
-          bannerTitle: skill.nameId,
-          bannerText: `${correctIndices.length} dari ${ctx.sentenceBuilderSlots.length} keping berada di posisi tepat.`,
+          bannerTitle: skillTitle,
+          bannerText:
+            lang === 'en'
+              ? `${correctIndices.length} of ${ctx.sentenceBuilderSlots.length} word chips are in the right spot.`
+              : `${correctIndices.length} dari ${ctx.sentenceBuilderSlots.length} keping berada di posisi tepat.`,
         };
       }
       const expectedChars = question.correctAnswer.trim().toUpperCase().split('');
       const correctIndices: number[] = [];
+      let placedCount = 0;
       ctx.scrambledSlots.forEach((ch, idx) => {
+        if (!ch) return;
+        placedCount += 1;
         if (expectedChars[idx] && ch.toUpperCase() === expectedChars[idx]) {
           correctIndices.push(idx);
         }
@@ -798,18 +867,22 @@ export function computeSkillEffect(
         skillId: skill.id,
         mechanic: 'PARTIAL_CHECK',
         partialScrambledCorrectIndices: correctIndices,
-        bannerTitle: skill.nameId,
-        bannerText: `${correctIndices.length} dari ${ctx.scrambledSlots.length} huruf sudah berada di posisi tepat.`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? `${correctIndices.length} of ${placedCount} letters are in the right spot.`
+            : `${correctIndices.length} dari ${placedCount} huruf sudah berada di posisi tepat.`,
       };
     }
 
     case 'LENGTH_FIRST': {
       const target = question.targetWord.trim();
       const len = target.length;
+      const unitLabel = lang === 'en' ? 'letters' : 'huruf';
       const pattern =
         len <= 3
-          ? `${len} huruf (${Array.from({ length: len }, () => '_').join(' ')})`
-          : `${len} huruf: ${target[0].toUpperCase()} ${Array.from({ length: len - 1 }, () => '_').join(' ')}`;
+          ? `${len} ${unitLabel} (${Array.from({ length: len }, () => '_').join(' ')})`
+          : `${len} ${unitLabel}: ${target[0].toUpperCase()} ${Array.from({ length: len - 1 }, () => '_').join(' ')}`;
 
       return {
         skillId: skill.id,
@@ -818,22 +891,29 @@ export function computeSkillEffect(
           question.type === 'LISTEN_AND_TYPE'
             ? { kind: 'word', text: question.audioPromptWord ?? question.targetWord, rate: 0.6 }
             : undefined,
-        bannerTitle: skill.nameId,
+        bannerTitle: skillTitle,
         bannerText:
-          question.type === 'LISTEN_AND_TYPE'
-            ? `Pola kata: ${pattern} • Audio diputar lambat (0,6x).`
-            : `Pola kata: ${pattern}`,
+          lang === 'en'
+            ? question.type === 'LISTEN_AND_TYPE'
+              ? `Word pattern: ${pattern} • Audio played slowly (0.6x).`
+              : `Word pattern: ${pattern}`
+            : question.type === 'LISTEN_AND_TYPE'
+              ? `Pola kata: ${pattern} • Audio diputar lambat (0,6x).`
+              : `Pola kata: ${pattern}`,
       };
     }
 
     case 'DIRECTION_SCOUT': {
-      const zone = describeWordHuntZone(question);
+      const zone = describeWordHuntZone(question, lang);
       if (!zone) return null;
       return {
         skillId: skill.id,
         mechanic: 'DIRECTION_SCOUT',
-        bannerTitle: skill.nameId,
-        bannerText: `Arah ${zone.directionLabel}, berada di ${zone.zoneLabel} kisi.`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? `Direction: ${zone.directionLabel}, in the ${zone.zoneLabel} of the grid.`
+            : `Arah ${zone.directionLabel}, berada di ${zone.zoneLabel} kisi.`,
       };
     }
 
@@ -843,8 +923,8 @@ export function computeSkillEffect(
       return {
         skillId: skill.id,
         mechanic: 'ROOT_CLUE',
-        bannerTitle: skill.nameId,
-        bannerText: rootHint!,
+        bannerTitle: skillTitle,
+        bannerText: getLocalizedRootHint(question.targetWord, rootHint!, lang),
       };
     }
 
@@ -853,38 +933,45 @@ export function computeSkillEffect(
         skillId: skill.id,
         mechanic: 'SECOND_CHANCE',
         secondChanceArmed: true,
-        bannerTitle: `${skill.nameId} Siaga`,
-        bannerText: 'Jika pemeriksaan pertama keliru, kamu mendapat 1 kesempatan memperbaiki jawaban.',
+        bannerTitle: lang === 'en' ? `${skillTitle} Armed` : `${skillTitle} Siaga`,
+        bannerText:
+          lang === 'en'
+            ? 'If your first check is wrong, you get 1 free retry to fix your answer.'
+            : 'Jika pemeriksaan pertama keliru, kamu mendapat 1 kesempatan memperbaiki jawaban.',
       };
     }
 
     case 'CLUE_BOOST': {
       const lines: string[] = [];
-      if (question.clue ?? question.hint) lines.push(`Petunjuk Fungsi: ${question.clue ?? question.hint}`);
-      if (question.clue2) lines.push(`Detail Tambahan: ${question.clue2}`);
+      const clue1 = localizedQ.clue ?? localizedQ.hint;
+      if (clue1) lines.push(`${tFor(lang, 'ir.clueFuncLabel')} ${clue1}`);
+      if (localizedQ.clue2) lines.push(`${tFor(lang, 'ir.clueExtraLabel')} ${localizedQ.clue2}`);
       if (lines.length === 0) return null;
       return {
         skillId: skill.id,
         mechanic: 'CLUE_BOOST',
         clueBoostLines: lines,
-        bannerTitle: skill.nameId,
+        bannerTitle: skillTitle,
         bannerText: lines.join(' — '),
       };
     }
 
     case 'CATEGORY_HINT': {
       if (!vocab) return null;
-      const posMap: Record<string, string> = {
+      const posMapId: Record<string, string> = {
         Noun: 'Kata Benda (Noun)',
         Verb: 'Kata Kerja (Verb)',
         Adjective: 'Kata Sifat (Adjective)',
       };
-      const posId = posMap[vocab.partOfSpeech] ?? vocab.partOfSpeech;
+      const posLabel = lang === 'en' ? vocab.partOfSpeech : posMapId[vocab.partOfSpeech] ?? vocab.partOfSpeech;
       return {
         skillId: skill.id,
         mechanic: 'CATEGORY_HINT',
-        bannerTitle: skill.nameId,
-        bannerText: `${posId} • Topik: ${vocab.category}`,
+        bannerTitle: skillTitle,
+        bannerText:
+          lang === 'en'
+            ? `${posLabel} • Topic: ${vocab.category}`
+            : `${posLabel} • Topik: ${vocab.category}`,
       };
     }
 

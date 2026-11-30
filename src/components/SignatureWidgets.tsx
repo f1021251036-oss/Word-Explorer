@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { m } from 'motion/react';
+import { useT } from '../i18n/strings';
 import {
   MAX_CARD_STAGGER,
   TRAIL_SPRING,
@@ -89,12 +90,17 @@ export function HandDrawnWindingTrail({
   totalSteps,
   className = '',
 }: HandDrawnWindingTrailProps) {
+  const { t } = useT();
   const count = Math.max(1, totalSteps);
   const clamped = Math.max(0, Math.min(count, completedSteps));
   const fillRatio = count > 1 ? Math.min(clamped, count - 1) / (count - 1) : 1;
 
   return (
-    <div className={`winding-trail ${className}`.trim()} role="img" aria-label={`${clamped} dari ${count} tahap selesai`}>
+    <div
+      className={`winding-trail ${className}`.trim()}
+      role="img"
+      aria-label={t('camp.trailAria', { completed: clamped, total: count })}
+    >
       <div className="winding-trail__line" aria-hidden="true" />
       <m.div
         className="winding-trail__line-active"

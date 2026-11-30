@@ -6,31 +6,37 @@ import {
 } from '../components/ExpeditionIcons';
 import { LEARNING_PATH_META, type LearningPath } from '../data/models';
 import { DIAGNOSTIC_QUESTIONS, QUESTIONNAIRE_QUESTIONS } from '../data/vocabCatalog';
+import {
+  getLocalizedLearningPathMeta,
+  getLocalizedQuestionnaireItem,
+  useT,
+} from '../i18n/strings';
 
 interface OnboardingScreenProps {
   onComplete: () => void;
 }
 
 export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
+  const { t } = useT();
   const [step, setStep] = useState(0);
   const slides = [
     {
       icon: '🤠',
-      title: 'Selamat Datang di Word Explorer!',
-      body: 'Game petualangan edukatif untuk siswa SMP. Taklukkan 5 dunia fantasi dan kuasai ribuan kosakata bahasa Inggris dengan seru!',
-      cta: 'Selanjutnya',
+      title: t('onb.slide1Title'),
+      body: t('onb.slide1Body'),
+      cta: t('onb.next'),
     },
     {
       icon: '🗺️',
-      title: 'Peta Petualangan Interaktif',
-      body: 'Jelajahi Green Forest, Lost Island, Ancient Rome, Mountain Passage, dan Crystal Cave. Pecahkan teka-teki kata dan buka pos berikutnya!',
-      cta: 'Selanjutnya',
+      title: t('onb.slide2Title'),
+      body: t('onb.slide2Body'),
+      cta: t('onb.next'),
     },
     {
       icon: '🦊',
-      title: 'Kuis Adaptif & Sahabat Hewan',
-      body: 'Sistem remedial adaptif memastikanmu benar-benar paham. Raih streak harian untuk membuka sahabat hewan mitologis!',
-      cta: 'Mulai Kuesioner',
+      title: t('onb.slide3Title'),
+      body: t('onb.slide3Body'),
+      cta: t('onb.startQuestionnaire'),
     },
   ];
   const slide = slides[step];
@@ -45,7 +51,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
           <h1 className="flow-heading">{slide.title}</h1>
           <p className="flow-subcopy">{slide.body}</p>
 
-          <div className="onboarding-dots" role="tablist" aria-label="Tahap pengenalan">
+          <div className="onboarding-dots" role="tablist" aria-label={t('onb.dotsAria')}>
             {slides.map((_, idx) => (
               <span
                 key={idx}
@@ -83,8 +89,9 @@ export function QuestionnaireScreen({
   onSelectAnswer,
   onComplete,
 }: QuestionnaireScreenProps) {
+  const { lang, t } = useT();
   const [currentQIndex, setCurrentQIndex] = useState(0);
-  const currentQ = QUESTIONNAIRE_QUESTIONS[currentQIndex];
+  const currentQ = getLocalizedQuestionnaireItem(currentQIndex, lang);
   const selectedAns = answers[currentQIndex] ?? null;
   const pct = Math.round(((currentQIndex + 1) / QUESTIONNAIRE_QUESTIONS.length) * 100);
 
@@ -93,7 +100,7 @@ export function QuestionnaireScreen({
       <div className="flow-container flow-container--shell">
         <header className="flow-header">
           <div className="flow-header-row">
-            <h1 className="flow-title">Kuesioner Pengalaman Belajar</h1>
+            <h1 className="flow-title">{t('quest.title')}</h1>
             <span className="flow-badge">
               {currentQIndex + 1} / {QUESTIONNAIRE_QUESTIONS.length}
             </span>
@@ -106,26 +113,30 @@ export function QuestionnaireScreen({
         <main className="flow-scroll-body">
           <div className="flow-question-card">
             <span className="flow-question-kicker">
-              PERTANYAAN {currentQIndex + 1} DARI {QUESTIONNAIRE_QUESTIONS.length}
+              {t('quest.kicker', {
+                current: currentQIndex + 1,
+                total: QUESTIONNAIRE_QUESTIONS.length,
+              })}
             </span>
             <h2 className="flow-question-text">{currentQ.question}</h2>
           </div>
 
           <div className="flow-options-list">
-            {currentQ.options.map((opt, idx) => {
-              const isSelected = selectedAns === opt;
+            {currentQ.options.map((optLabel, idx) => {
+              const canonicalValue = currentQ.optionValues[idx] ?? optLabel;
+              const isSelected = selectedAns === canonicalValue;
               return (
                 <button
-                  key={opt}
+                  key={canonicalValue}
                   type="button"
                   className={`flow-option-card ${isSelected ? 'is-selected' : ''}`}
-                  data-testid={`option_${opt.slice(0, 8)}`}
-                  onClick={() => onSelectAnswer(currentQIndex, opt)}
+                  data-testid={`option_${canonicalValue.slice(0, 8)}`}
+                  onClick={() => onSelectAnswer(currentQIndex, canonicalValue)}
                 >
                   <span className={`option-letter ${isSelected ? 'is-selected' : ''}`}>
                     {String.fromCharCode(65 + idx)}
                   </span>
-                  <span className="flow-option-label">{opt}</span>
+                  <span className="flow-option-label">{optLabel}</span>
                   <span className="flow-option-check">
                     {isSelected ? <CheckmarkIcon size={18} /> : <span className="flow-radio-empty" />}
                   </span>
@@ -136,9 +147,7 @@ export function QuestionnaireScreen({
         </main>
 
         <footer className="flow-footer-bar">
-          {!selectedAns && (
-            <p className="flow-footer-hint">Pilih salah satu jawaban di atas untuk melanjutkan</p>
-          )}
+          {!selectedAns && <p className="flow-footer-hint">{t('quest.selectHint')}</p>}
           <div className="flow-footer-actions">
             {currentQIndex > 0 && (
               <button
@@ -147,7 +156,7 @@ export function QuestionnaireScreen({
                 data-testid="questionnaire_back_button"
                 onClick={() => setCurrentQIndex((i) => Math.max(0, i - 1))}
               >
-                Kembali
+                {t('common.back')}
               </button>
             )}
             <button
@@ -165,8 +174,8 @@ export function QuestionnaireScreen({
             >
               <span>
                 {currentQIndex < QUESTIONNAIRE_QUESTIONS.length - 1
-                  ? 'Pertanyaan Berikutnya'
-                  : 'Lanjut ke Diagnostic Test'}
+                  ? t('quest.nextBtn')
+                  : t('quest.finishBtn')}
               </span>
               {selectedAns && <ArrowForwardIcon size={18} />}
             </button>
@@ -194,8 +203,9 @@ export function DiagnosticScreen({
   onAnswer,
   onStartAdventure,
 }: DiagnosticScreenProps) {
+  const { lang, t } = useT();
   const currentQ = DIAGNOSTIC_QUESTIONS[qIndex];
-  const pathMeta = LEARNING_PATH_META[recommendedPath];
+  const pathMeta = getLocalizedLearningPathMeta(LEARNING_PATH_META[recommendedPath], lang);
 
   if (finished || !currentQ) {
     return (
@@ -205,24 +215,24 @@ export function DiagnosticScreen({
             <div className="onboarding-emblem" aria-hidden="true">
               <span>🎯</span>
             </div>
-            <h1 className="flow-heading">Hasil Diagnostic Test</h1>
+            <h1 className="flow-heading">{t('diag.resultTitle')}</h1>
             <p className="diagnostic-score-text">
-              Skor Kamu: {score} / {DIAGNOSTIC_QUESTIONS.length}
+              {t('diag.scoreText', { score, total: DIAGNOSTIC_QUESTIONS.length })}
             </p>
 
             <div className="assigned-path-box">
-              <span className="assigned-path-kicker">Jalur Pembelajaranmu:</span>
+              <span className="assigned-path-kicker">{t('diag.pathKicker')}</span>
               <strong className="assigned-path-title">{pathMeta.title}</strong>
               <span className="assigned-path-cefr">
-                Standar Target: {pathMeta.cefrLabel} | Target: {pathMeta.targetWordsPerDay} kata/hari
+                {t('diag.targetSummary', {
+                  cefr: pathMeta.cefrLabel,
+                  words: pathMeta.targetWordsPerDay,
+                })}
               </span>
               <p className="assigned-path-desc">{pathMeta.description}</p>
             </div>
 
-            <p className="diagnostic-disclaimer">
-              Catatan: Hasil ini adalah panduan awal belajar di Word Explorer, bukan sertifikasi
-              resmi CEFR. Kamu tetap dapat berpindah jalur kapan saja sesuai cakupan aksesmu.
-            </p>
+            <p className="diagnostic-disclaimer">{t('diag.disclaimer')}</p>
 
             <button
               type="button"
@@ -231,7 +241,7 @@ export function DiagnosticScreen({
               onClick={onStartAdventure}
             >
               <CompassIcon size={20} />
-              <span>Masuki Peta Petualangan!</span>
+              <span>{t('diag.enterAdventure')}</span>
             </button>
           </div>
         </main>
@@ -247,11 +257,14 @@ export function DiagnosticScreen({
         <header className="flow-header">
           <div className="flow-header-row">
             <div>
-              <h1 className="flow-title">Diagnostic Test</h1>
-              <p className="flow-subtitle">Menentukan jalur belajar yang paling sesuai</p>
+              <h1 className="flow-title">{t('diag.title')}</h1>
+              <p className="flow-subtitle">{t('diag.subtitle')}</p>
             </div>
             <span className="flow-badge">
-              Soal {qIndex + 1}/{DIAGNOSTIC_QUESTIONS.length}
+              {t('diag.questionCounter', {
+                current: qIndex + 1,
+                total: DIAGNOSTIC_QUESTIONS.length,
+              })}
             </span>
           </div>
           <div className="flow-progress-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { domAnimation, LazyMotion, m, MotionConfig } from 'motion/react';
 import { AppShell } from './components/AppShell';
+import { resolveUiLanguage, UiLangProvider, useT } from './i18n/strings';
 import { AuthScreen } from './screens/AuthScreen';
 import { MapScreen } from './screens/MapScreen';
 import { useExplorerStore } from './state/useExplorerStore';
@@ -42,21 +43,29 @@ const VocabularyScreen = lazy(() =>
 );
 
 function ScreenSuspenseFallback() {
+  const { t } = useT();
   return (
     <div className="app-loading-fallback" role="status" aria-live="polite">
       <div className="loading-spinner-compass" aria-hidden="true">🧭</div>
-      <p>Memuat halaman ekspedisi...</p>
+      <p>{t('common.loadingPage')}</p>
     </div>
   );
 }
 
 export function App() {
   const store = useExplorerStore();
+  const uiLang = resolveUiLanguage(store.selectedPath);
   const currentPathname =
     typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/';
   const prevPathnameRef = useRef<string>(currentPathname);
 
   useLenisManager(store.reducedMotion);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = uiLang;
+    }
+  }, [uiLang]);
 
   useEffect(() => {
     return initHistoryScrollManager();
@@ -174,40 +183,12 @@ export function App() {
   const renderScreenBody = () => {
     if (store.notFoundPath) {
       return (
-        <m.div
-          key="not_found"
-          className="route-transition-stage"
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={ROUTE_TRANSITION}
-        >
-          <div className="flow-page">
-            <main className="flow-container flow-container--centered">
-              <div className="onboarding-card">
-                <div className="onboarding-emblem" aria-hidden="true">
-                  <span>🧭</span>
-                </div>
-                <h1 className="flow-heading">Halaman Tidak Ditemukan (404)</h1>
-                <p className="flow-subcopy">
-                  Rute <strong>{store.notFoundPath}</strong> tidak terdaftar di peta{' '}
-                  <em>Word Explorer</em>. Mari kembali ke jalur ekspedisi utama.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn--primary flow-cta-btn"
-                  data-testid="not_found_recover_button"
-                  onClick={store.recoverFromNotFound}
-                >
-                  {store.profile
-                    ? store.profile.onboardingCompleted
-                      ? 'Kembali ke Peta Petualangan'
-                      : 'Lanjutkan Pengenalan'
-                    : 'Kembali ke Halaman Masuk'}
-                </button>
-              </div>
-            </main>
-          </div>
-        </m.div>
+        <NotFoundRouteScreen
+          notFoundPath={store.notFoundPath}
+          hasProfile={Boolean(store.profile)}
+          onboardingCompleted={Boolean(store.profile?.onboardingCompleted)}
+          onRecover={store.recoverFromNotFound}
+        />
       );
     }
 
@@ -327,11 +308,15 @@ export function App() {
               scrambledSlots={store.scrambledSlots}
               availableLetters={store.availableLetters}
               onPickScrambledLetter={store.pickScrambledLetter}
+              onPlaceScrambledLetterAt={store.placeScrambledLetterAt}
+              onSwapScrambledSlots={store.swapScrambledSlots}
               onRemoveScrambledLetter={store.removeScrambledLetter}
               onResetScrambledLetters={store.resetScrambledLetters}
               sentenceBuilderSlots={store.sentenceBuilderSlots}
               availableSentenceChips={store.availableSentenceChips}
               onPickSentenceChip={store.pickSentenceChip}
+              onInsertSentenceChipAt={store.insertSentenceChipAt}
+              onReorderSentenceSlot={store.reorderSentenceSlot}
               onRemoveSentenceChip={store.removeSentenceChip}
               onResetSentenceBuilder={store.resetSentenceBuilder}
               categoryBucketAssignments={store.categoryBucketAssignments}
@@ -380,29 +365,19 @@ export function App() {
         onLogout={store.logout}
       >
         {store.storageWarning && (
-          <div className="storage-warning-banner" role="alert">
-            <span>{store.storageWarning}</span>
-            <button
-              type="button"
-              className="btn btn--secondary daily-limit-banner__close"
-              onClick={store.dismissStorageWarning}
-            >
-              Tutup
-            </button>
-          </div>
+          <DismissibleBanner
+            className="storage-warning-banner"
+            message={store.storageWarning}
+            onClose={store.dismissStorageWarning}
+          />
         )}
 
         {store.dailyLimitError && (
-          <div className="daily-limit-banner" role="alert">
-            <span>{store.dailyLimitError}</span>
-            <button
-              type="button"
-              className="btn btn--secondary daily-limit-banner__close"
-              onClick={() => store.setDailyLimitError(null)}
-            >
-              Tutup
-            </button>
-          </div>
+          <DismissibleBanner
+            className="daily-limit-banner"
+            message={store.dailyLimitError}
+            onClose={() => store.setDailyLimitError(null)}
+          />
         )}
 
         <m.div
@@ -520,13 +495,90 @@ export function App() {
   };
 
   return (
-    <MotionConfig reducedMotion={store.reducedMotion ? 'always' : 'user'}>
-      <LazyMotion features={domAnimation} strict>
-        <div className="app-root" {...accessibilityAttrs}>
-          {renderScreenBody()}
-        </div>
-      </LazyMotion>
-    </MotionConfig>
+    <UiLangProvider lang={uiLang}>
+      <MotionConfig reducedMotion={store.reducedMotion ? 'always' : 'user'}>
+        <LazyMotion features={domAnimation} strict>
+          <div className="app-root" {...accessibilityAttrs}>
+            {renderScreenBody()}
+          </div>
+        </LazyMotion>
+      </MotionConfig>
+    </UiLangProvider>
+  );
+}
+
+function DismissibleBanner({
+  className,
+  message,
+  onClose,
+}: {
+  className: string;
+  message: string;
+  onClose: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <div className={className} role="alert">
+      <span>{message}</span>
+      <button
+        type="button"
+        className="btn btn--secondary daily-limit-banner__close"
+        onClick={onClose}
+      >
+        {t('common.close')}
+      </button>
+    </div>
+  );
+}
+
+function NotFoundRouteScreen({
+  notFoundPath,
+  hasProfile,
+  onboardingCompleted,
+  onRecover,
+}: {
+  notFoundPath: string;
+  hasProfile: boolean;
+  onboardingCompleted: boolean;
+  onRecover: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <m.div
+      key="not_found"
+      className="route-transition-stage"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={ROUTE_TRANSITION}
+    >
+      <div className="flow-page">
+        <main className="flow-container flow-container--centered">
+          <div className="onboarding-card">
+            <div className="onboarding-emblem" aria-hidden="true">
+              <span>🧭</span>
+            </div>
+            <h1 className="flow-heading">{t('notFound.heading')}</h1>
+            <p className="flow-subcopy">
+              {t('notFound.bodyPrefix')} <strong>{notFoundPath}</strong> {t('notFound.bodyMiddle')}{' '}
+              <em>Word Explorer</em>
+              {t('notFound.bodySuffix')}
+            </p>
+            <button
+              type="button"
+              className="btn btn--primary flow-cta-btn"
+              data-testid="not_found_recover_button"
+              onClick={onRecover}
+            >
+              {hasProfile
+                ? onboardingCompleted
+                  ? t('notFound.backToMap')
+                  : t('notFound.continueOnboarding')
+                : t('notFound.backToLogin')}
+            </button>
+          </div>
+        </main>
+      </div>
+    </m.div>
   );
 }
 

@@ -21,6 +21,7 @@ import {
   type VocabularyItem,
 } from '../data/vocabCatalog';
 import { buildLexiconWordMap, tokenizeParagraphWithLexicon } from '../utils/loreLexicon';
+import { getLocalizedStorySummary, useT } from '../i18n/strings';
 
 interface StoriesScreenProps {
   completedStoryIds: Set<string>;
@@ -94,6 +95,7 @@ export function StoriesScreen({
   onCompleteStory,
   onSpeak,
 }: StoriesScreenProps) {
+  const { lang, t } = useT();
   const lexiconMap = useMemo(() => buildLexiconWordMap(allVocabulary), [allVocabulary]);
   const unlockedActiveStory =
     activeStory && isRegionUnlocked(activeStory.stageNumber) ? activeStory : null;
@@ -104,18 +106,18 @@ export function StoriesScreen({
         <div>
           <div className="lore-kicker-row">
             <ScrollIcon size={18} />
-            <span>KISAH WILAYAH</span>
+            <span>{t('lore.kicker')}</span>
           </div>
           <h1 className="section-title">Adventure Lore</h1>
-          <p className="section-subtitle">
-            Baca cerita petualangan dari tiap wilayah peta, ketuk kosakata yang disorot untuk melihat
-            arti, lalu latih pemahaman bacaanmu.
-          </p>
+          <p className="section-subtitle">{t('lore.subtitle')}</p>
         </div>
         <span className="lore-progress-badge">
           <CheckmarkIcon size={15} />
           <span>
-            {completedStoryIds.size} / {ADVENTURE_STORIES.length} Selesai
+            {t('lore.completedBadge', {
+              done: completedStoryIds.size,
+              total: ADVENTURE_STORIES.length,
+            })}
           </span>
         </span>
       </header>
@@ -136,25 +138,24 @@ export function StoriesScreen({
 
               {isUnlocked ? (
                 <>
-                  <p className="lore-card-synopsis">{story.summaryId}</p>
+                  <p className="lore-card-synopsis">
+                    {getLocalizedStorySummary(story.id, story.summaryId, lang)}
+                  </p>
                   <div className="lore-card-footer">
                     {isDone ? (
                       <span className="lore-done-badge">
                         <CheckmarkIcon size={15} />
-                        <span>Selesai Dibaca</span>
+                        <span>{t('lore.doneBadge')}</span>
                       </span>
                     ) : (
-                      <span className="lore-open-cta">Ketuk untuk membaca cerita →</span>
+                      <span className="lore-open-cta">{t('lore.openCta')}</span>
                     )}
                   </div>
                 </>
               ) : (
                 <div className="lore-locked-hint" data-testid={`story_locked_hint_${story.id}`}>
                   <LockIcon size={18} className="lore-locked-icon" />
-                  <span>
-                    Terkunci — Selesaikan seluruh level di wilayah {prevRegion} untuk membuka cerita
-                    ini.
-                  </span>
+                  <span>{t('lore.lockedHint', { region: prevRegion })}</span>
                 </div>
               )}
             </>
@@ -234,6 +235,7 @@ function StoryReaderModal({
   onComplete: () => void;
   onSpeakWord: (text: string) => void;
 }) {
+  const { lang, t } = useT();
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, 'A' | 'B' | 'C'>>({});
   const [selectedVocab, setSelectedVocab] = useState<{
     item: VocabularyItem;
@@ -317,7 +319,7 @@ function StoryReaderModal({
     async () => {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
         setTtsStatus('unavailable');
-        setTtsNotice('Maaf, fitur suara belum didukung oleh peramban atau perangkat ini.');
+        setTtsNotice(t('lore.ttsUnsupported'));
         return;
       }
 
@@ -331,9 +333,7 @@ function StoryReaderModal({
       const englishVoice = pickEnglishVoice(voices);
       if (voices.length === 0) {
         setTtsStatus('unavailable');
-        setTtsNotice(
-          'Suara bahasa Inggris tidak ditemukan di perangkat ini. Kamu tetap bisa membaca cerita secara mandiri.'
-        );
+        setTtsNotice(t('lore.ttsNoVoice'));
         return;
       }
 
@@ -366,23 +366,21 @@ function StoryReaderModal({
         utterance.onerror = () => {
           if (sessionId !== speechSessionRef.current) return;
           setTtsStatus('unavailable');
-          setTtsNotice(
-            'Gagal memutar suara bacaan di peramban ini. Pastikan suara teks-ke-ucapan bahasa Inggris aktif di perangkatmu.'
-          );
+          setTtsNotice(t('lore.ttsFailed'));
         };
 
         try {
           synth.speak(utterance);
         } catch {
           setTtsStatus('unavailable');
-          setTtsNotice('Maaf, pemutar suara tidak dapat dijalankan di peramban ini.');
+          setTtsNotice(t('lore.ttsCannotStart'));
         }
       };
 
       setTtsStatus('speaking');
       speakIndex(0);
     },
-    [story.paragraphs]
+    [story.paragraphs, t]
   );
 
   const handlePauseSpeech = useCallback(() => {
@@ -418,7 +416,7 @@ function StoryReaderModal({
           <span className="lore-level-badge">Level {story.level}</span>
         </div>
 
-        <div className="story-tts-controls" role="group" aria-label="Kontrol bacaan suara cerita">
+        <div className="story-tts-controls" role="group" aria-label={t('lore.ttsControlsAria')}>
           {(ttsStatus === 'idle' || ttsStatus === 'unavailable' || ttsStatus === 'loading') && (
             <button
               type="button"
@@ -428,7 +426,7 @@ function StoryReaderModal({
               onClick={() => void speakParagraphsSequentially()}
             >
               <VolumeUpIcon size={18} />
-              <span>{ttsStatus === 'loading' ? 'Menyiapkan Suara...' : 'Dengar'}</span>
+              <span>{ttsStatus === 'loading' ? t('lore.ttsPreparing') : t('lore.ttsListen')}</span>
             </button>
           )}
 
@@ -440,7 +438,7 @@ function StoryReaderModal({
                 data-testid="story_pause_button"
                 onClick={handlePauseSpeech}
               >
-                <span>Jeda</span>
+                <span>{t('lore.ttsPause')}</span>
               </button>
               <button
                 type="button"
@@ -448,7 +446,7 @@ function StoryReaderModal({
                 data-testid="story_stop_button"
                 onClick={stopSpeech}
               >
-                <span>Berhenti</span>
+                <span>{t('lore.ttsStop')}</span>
               </button>
             </>
           )}
@@ -462,7 +460,7 @@ function StoryReaderModal({
                 onClick={handleResumeSpeech}
               >
                 <PlayIcon size={16} />
-                <span>Lanjutkan</span>
+                <span>{t('lore.ttsResume')}</span>
               </button>
               <button
                 type="button"
@@ -470,7 +468,7 @@ function StoryReaderModal({
                 data-testid="story_stop_button"
                 onClick={stopSpeech}
               >
-                <span>Berhenti</span>
+                <span>{t('lore.ttsStop')}</span>
               </button>
             </>
           )}
@@ -483,9 +481,7 @@ function StoryReaderModal({
         </div>
       )}
 
-      <p className="story-vocab-hint">
-        Ketuk kata bergaris bawah untuk melihat arti kosakata Lexicon.
-      </p>
+      <p className="story-vocab-hint">{t('lore.vocabHint')}</p>
 
       <div className="story-paragraphs" data-testid="story_paragraphs_container" data-lenis-prevent="">
         {tokenizedParagraphs.map((segments, pIdx) => (
@@ -501,7 +497,7 @@ function StoryReaderModal({
                   <button
                     type="button"
                     className={`story-vocab-token ${isSelected ? 'is-active' : ''}`}
-                    aria-label={`Lihat arti kata ${vocabItem.word}`}
+                    aria-label={t('lore.seeWordMeaningAria', { word: vocabItem.word })}
                     onClick={() => openVocabCard(vocabItem, seg.text)}
                   >
                     {seg.text}
@@ -521,7 +517,7 @@ function StoryReaderModal({
             ref={wordCardRef}
             className="story-vocab-popover"
             role="dialog"
-            aria-label={`Kartu kosakata ${selectedVocab.item.word}`}
+            aria-label={t('lore.vocabCardAria', { word: selectedVocab.item.word })}
             data-testid="story_vocab_card"
             data-lenis-prevent=""
             initial={{ opacity: 0, scale: 0.96, y: 6 }}
@@ -548,7 +544,7 @@ function StoryReaderModal({
               <button
                 type="button"
                 className="story-vocab-popover-close"
-                aria-label="Tutup kartu kata"
+                aria-label={t('lore.closeWordCardAria')}
                 onClick={closeVocabCard}
               >
                 <CloseIcon size={18} />
@@ -556,7 +552,7 @@ function StoryReaderModal({
             </div>
 
             <p className="story-vocab-popover-meaning">
-              <strong>Arti:</strong> {selectedVocab.item.indonesian}
+              <strong>{t('lex.meaningPrefix')}</strong> {selectedVocab.item.indonesian}
             </p>
 
             {selectedVocab.item.exampleSentence && (
@@ -576,23 +572,25 @@ function StoryReaderModal({
               onClick={() => onSpeakWord(selectedVocab.item.word)}
             >
               <VolumeUpIcon size={18} />
-              <span>Dengar Pelafalan</span>
+              <span>{t('lore.listenPronunciation')}</span>
             </button>
           </m.div>
         )}
       </AnimatePresence>
 
-      {/* Indonesian Summary Below the Story */}
-      <section className="story-summary-card" aria-label="Ringkasan cerita bahasa Indonesia">
-        <h3 className="story-summary-heading">Ringkasan Cerita (Bahasa Indonesia)</h3>
-        <p className="story-summary-text">{story.summaryId}</p>
+      {/* Summary Below the Story */}
+      <section className="story-summary-card" aria-label={t('lore.summaryAria')}>
+        <h3 className="story-summary-heading">{t('lore.summaryHeading')}</h3>
+        <p className="story-summary-text">
+          {getLocalizedStorySummary(story.id, story.summaryId, lang)}
+        </p>
       </section>
 
       {/* 2 Comprehension Practice Questions (No XP / No Scoring) */}
-      <section className="story-quiz-card" aria-label="Latihan pemahaman bacaan">
+      <section className="story-quiz-card" aria-label={t('lore.quizAria')}>
         <div className="story-quiz-header-row">
-          <h3 className="story-quiz-heading">Latihan Pemahaman Bacaan</h3>
-          <span className="story-quiz-practice-tag">Latihan Membaca</span>
+          <h3 className="story-quiz-heading">{t('lore.quizHeading')}</h3>
+          <span className="story-quiz-practice-tag">{t('lore.quizTag')}</span>
         </div>
 
         <div className="story-questions-list">
@@ -651,18 +649,20 @@ function StoryReaderModal({
                       {isCorrect ? (
                         <>
                           <CheckmarkIcon size={18} />
-                          <span>Benar! Jawabanmu tepat.</span>
+                          <span>{t('lore.feedbackCorrect')}</span>
                         </>
                       ) : (
                         <>
                           <CloseIcon size={18} />
-                          <span>Belum tepat. Jawaban benar: {question.correctOption}</span>
+                          <span>
+                            {t('lore.feedbackWrong', { answer: question.correctOption })}
+                          </span>
                         </>
                       )}
                     </div>
                     {!isCorrect && (
                       <p className="story-feedback-proof">
-                        Bukti dari cerita: &ldquo;{question.proofSentence}&rdquo;
+                        {t('lore.feedbackProof')} &ldquo;{question.proofSentence}&rdquo;
                       </p>
                     )}
                   </div>
@@ -675,7 +675,7 @@ function StoryReaderModal({
 
       <div className="story-modal-footer">
         <button type="button" className="btn btn--secondary" onClick={handleCloseModal}>
-          Tutup
+          {t('common.close')}
         </button>
         <button
           type="button"
@@ -687,7 +687,7 @@ function StoryReaderModal({
           }}
         >
           <CheckmarkIcon size={18} />
-          <span>{isAlreadyCompleted ? 'Selesai Dibaca ✓' : 'Tandai Selesai Dibaca'}</span>
+          <span>{isAlreadyCompleted ? t('lore.markReadDone') : t('lore.markReadAction')}</span>
         </button>
       </div>
     </AccessibleDialog>

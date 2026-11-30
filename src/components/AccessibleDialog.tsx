@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { useT } from '../i18n/strings';
 import { DIALOG_TRANSITION } from '../utils/motionPresets';
 import { CloseIcon } from './ExpeditionIcons';
 
@@ -25,6 +26,7 @@ export function AccessibleDialog({
   maxWidthPx = 520,
   solidBackdrop = false,
 }: AccessibleDialogProps) {
+  const { t } = useT();
   const panelRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -124,7 +126,7 @@ export function AccessibleDialog({
                 <button
                   type="button"
                   className="dialog-close-btn"
-                  aria-label="Tutup dialog"
+                  aria-label={t('common.dialogCloseAria')}
                   onClick={onClose}
                 >
                   <CloseIcon size={18} />

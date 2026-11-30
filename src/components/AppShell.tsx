@@ -15,6 +15,7 @@ import {
   type NavTab,
   type UserProfile,
 } from '../data/models';
+import { getLocalizedLearningPathMeta, useT } from '../i18n/strings';
 import { PILL_SPRING, POPOVER_TRANSITION } from '../utils/motionPresets';
 import { getTabHref } from '../utils/router';
 import {
@@ -81,6 +82,7 @@ export function AppShell({
   onLogout,
   children,
 }: AppShellProps) {
+  const { lang, t } = useT();
   const [tierOpen, setTierOpen] = useState(false);
   const tierWrapperRef = useRef<HTMLDivElement>(null);
   const sidebarTierRef = useRef<HTMLDivElement>(null);
@@ -182,7 +184,7 @@ export function AppShell({
             key={menuKey}
             className="tier-menu"
             role="menu"
-            aria-label="Pilih jalur belajar"
+            aria-label={t('shell.choosePathMenuAria')}
             data-lenis-prevent=""
             initial={{ opacity: 0, scale: 0.96, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -190,11 +192,11 @@ export function AppShell({
             transition={POPOVER_TRANSITION}
           >
             <div className="tier-menu-header">
-              <span className="tier-menu-kicker">PILIH JALUR BELAJAR</span>
-              <span className="tier-menu-sub">Sesuaikan tingkat kosakata &amp; bahasa pengantar</span>
+              <span className="tier-menu-kicker">{t('shell.choosePathHeader')}</span>
+              <span className="tier-menu-sub">{t('shell.choosePathSub')}</span>
             </div>
             {paths.map((pathCode) => {
-              const meta = LEARNING_PATH_META[pathCode];
+              const meta = getLocalizedLearningPathMeta(LEARNING_PATH_META[pathCode], lang);
               const isCurrent = selectedPath === pathCode;
               const isUnlocked = canAccessPath(profile.initialPath, pathCode);
               return (
@@ -230,7 +232,11 @@ export function AppShell({
                     >
                       {isCurrent && <CheckmarkIcon size={12} />}
                       {!isUnlocked && <LockIcon size={12} />}
-                      {isCurrent ? 'Aktif' : isUnlocked ? 'Tersedia' : 'Terkunci'}
+                      {isCurrent
+                        ? t('common.active')
+                        : isUnlocked
+                          ? t('common.available')
+                          : t('common.locked')}
                     </span>
                     <span className="pill-badge pill-badge--cefr">{meta.cefrLabel}</span>
                   </div>
@@ -261,7 +267,7 @@ export function AppShell({
   return (
     <div className={`app-shell ${currentTab === 'map' ? 'app-shell--map' : ''}`}>
       <a href="#main-content" className="skip-link">
-        Lewati ke konten utama
+        {t('shell.skipToMain')}
       </a>
       {/* Phone & Short-Landscape TopBar */}
       <header className="app-topbar">
@@ -269,7 +275,9 @@ export function AppShell({
           <button
             type="button"
             className="tier-chip-btn"
-            aria-label={`Jalur belajar: ${LEARNING_PATH_META[selectedPath].title}`}
+            aria-label={t('shell.learningPathAria', {
+              title: LEARNING_PATH_META[selectedPath].title,
+            })}
             aria-expanded={tierOpen}
             aria-haspopup="menu"
             data-testid="path_selector_button"
@@ -283,7 +291,10 @@ export function AppShell({
         </div>
 
         <div className="topbar-actions">
-          <div className="streak-badge" aria-label={`Streak ${profile.currentStreak} hari`}>
+          <div
+            className="streak-badge"
+            aria-label={t('shell.streakAria', { days: profile.currentStreak })}
+          >
             <FlameIcon size={18} className="streak-flame-svg" />
             <span>{profile.currentStreak}d</span>
           </div>
@@ -291,7 +302,7 @@ export function AppShell({
           <button
             type="button"
             className={`icon-btn ${isSoundEnabled ? 'icon-btn--accent' : ''}`}
-            aria-label={isSoundEnabled ? 'Matikan suara efek' : 'Nyalakan suara efek'}
+            aria-label={isSoundEnabled ? t('shell.soundMuteAria') : t('shell.soundEnableAria')}
             data-testid="sound_toggle_button"
             onClick={onToggleSound}
           >
@@ -301,7 +312,7 @@ export function AppShell({
           <a
             href={getTabHref('settings')}
             className={`icon-btn ${currentTab === 'settings' ? 'icon-btn--active' : ''}`}
-            aria-label="Pengaturan"
+            aria-label={t('shell.settingsAria')}
             data-testid="topbar_settings_button"
             onClick={handleAnchorClick('settings')}
           >
@@ -311,7 +322,7 @@ export function AppShell({
           <button
             type="button"
             className="icon-btn"
-            aria-label="Keluar dari akun"
+            aria-label={t('shell.logoutAria')}
             data-testid="logout_icon_button"
             onClick={onLogout}
           >
@@ -321,7 +332,7 @@ export function AppShell({
       </header>
 
       {/* Tablet Compact Rail (600px+) & Desktop Left Sidebar (1024px+) */}
-      <aside className="app-sidebar" aria-label="Navigasi utama" data-lenis-prevent="">
+      <aside className="app-sidebar" aria-label={t('shell.mainNavAria')} data-lenis-prevent="">
         <div className="sidebar-top-group">
           <div className="sidebar-brand">
             <div className="sidebar-logo-mark" aria-hidden="true">
@@ -329,7 +340,7 @@ export function AppShell({
             </div>
             <div>
               <div className="sidebar-title">WORD EXPLORER</div>
-              <div className="sidebar-subtitle">Petualangan Kosakata SMP</div>
+              <div className="sidebar-subtitle">{t('shell.appSubtitle')}</div>
             </div>
           </div>
 
@@ -337,14 +348,16 @@ export function AppShell({
             <button
               type="button"
               className="tier-chip-btn sidebar-tier-btn"
-              aria-label={`Jalur belajar: ${LEARNING_PATH_META[selectedPath].title}`}
+              aria-label={t('shell.learningPathAria', {
+                title: LEARNING_PATH_META[selectedPath].title,
+              })}
               aria-expanded={tierOpen}
               aria-haspopup="menu"
               onClick={() => setTierOpen((prev) => !prev)}
             >
               <span className="sidebar-tier-btn__lead">
                 <CompassIcon size={18} />
-                <span className="sidebar-tier-prefix">Jalur: </span>
+                <span className="sidebar-tier-prefix">{t('shell.pathPrefix')}</span>
                 <span className="tier-chip-label">{selectedPath}</span>
               </span>
               <ChevronDownIcon size={16} className={`tier-chevron ${tierOpen ? 'is-open' : ''}`} />
@@ -353,7 +366,7 @@ export function AppShell({
           </div>
         </div>
 
-        <nav className="sidebar-nav" aria-label="Menu eksplorasi">
+        <nav className="sidebar-nav" aria-label={t('shell.exploreMenuAria')}>
           {NAV_ITEMS.map((item) => {
             const isActive = currentTab === item.id;
             return (
@@ -383,12 +396,20 @@ export function AppShell({
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-streak-card" aria-label={`Streak ${profile.currentStreak} hari, ${profile.xp} XP`}>
+          <div
+            className="sidebar-streak-card"
+            aria-label={t('shell.sidebarStreakAria', {
+              days: profile.currentStreak,
+              xp: profile.xp,
+            })}
+          >
             <span className="sidebar-streak-compact">
               <FlameIcon size={16} className="streak-flame-svg" />
               <span>{profile.currentStreak}d</span>
             </span>
-            <span className="sidebar-streak-text">Streak {profile.currentStreak} hari</span>
+            <span className="sidebar-streak-text">
+              {t('shell.streakDaysLabel', { days: profile.currentStreak })}
+            </span>
             <span className="sidebar-streak-text" style={{ color: 'var(--color-reward)' }}>
               {profile.xp} XP
             </span>
@@ -397,7 +418,7 @@ export function AppShell({
             <button
               type="button"
               className={`icon-btn ${isSoundEnabled ? 'icon-btn--accent' : ''}`}
-              aria-label={isSoundEnabled ? 'Matikan suara efek' : 'Nyalakan suara efek'}
+              aria-label={isSoundEnabled ? t('shell.soundMuteAria') : t('shell.soundEnableAria')}
               onClick={onToggleSound}
             >
               <SoundIcon size={20} enabled={isSoundEnabled} className="topbar-icon-svg" />
@@ -405,7 +426,7 @@ export function AppShell({
             <button
               type="button"
               className="icon-btn"
-              aria-label="Keluar dari akun"
+              aria-label={t('shell.logoutAria')}
               onClick={onLogout}
             >
               <ExitIcon size={20} className="topbar-icon-svg" />
@@ -427,7 +448,7 @@ export function AppShell({
       <nav
         ref={bottombarRef}
         className={`app-bottombar ${pillState ? 'has-pill-indicator' : ''}`}
-        aria-label="Navigasi bawah"
+        aria-label={t('shell.bottomNavAria')}
       >
         {pillState && (
           <m.span

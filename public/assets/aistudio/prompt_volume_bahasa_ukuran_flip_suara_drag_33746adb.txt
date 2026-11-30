@@ -1,0 +1,96 @@
+MASTER BRIEF
+You are modifying an EXISTING adventure-themed English-learning web app (mobile-first, Indonesian interface today, palette Forest #15370D / Sage #728E6D / Sand #E5CD82 / Cream #FFF2B4 / White #FFFFFF, tokens in colors.css). Do NOT rebuild the app and do NOT regenerate files that already work: inspect first, then make small targeted edits.
+This prompt has 6 jobs, done in this order:
+1. Make the beast sounds louder.
+2. Switch the interface language: Indonesian for the low level, English for the middle and higher levels.
+3. Make the place labels on the map (Forest, Island, Rome, Mountain, Cave) smaller, and the level nodes a little smaller.
+4. Add a card flip animation and a card flip sound (I attached the video and the sound).
+5. Replace the correct and wrong answer sounds with my attached sounds.
+6. Add dragging / sliding animations to the Category Sort question, the Sentence Builder question, and the Scrambled Letters question.
+
+GLOBAL RULES (apply to every job)
+G1. Inspect before you edit. For every job, first find the real file names, component names and function names in THIS project. Never guess a file path and never create a second copy of something that already exists.
+G2. Small edits only. Do not rewrite or regenerate a whole file when a few lines change. Never delete existing features.
+G3. Do not add any npm dependency. If an animation library is already installed in package.json, you may use it; otherwise use CSS transitions, CSS transforms and the Web Animations API (element.animate).
+G4. NEVER change: scoring (XP, stars, streak formulas, daily streak), level unlocking rules, beast unlocking rules, progress saving, the question content, the number of questions per level (stays EXACTLY 10), or the correctness logic of any question type. Only presentation, language, sound and animation change.
+G5. Mobile first. Everything must work with touch (Pointer Events) on a phone screen of 360 px width, and also with a mouse. Tap targets stay at least 40 px.
+G6. Reduced motion: when the system prefers reduced motion, replace the big movements (flip, flying, sliding) with a simple 150 ms fade or an instant change. Sounds still play. Do NOT turn off the beast 3D, the app must not fall back to anything else because of this.
+G7. All sound goes through the existing sound manager (the same place that has playBeastSound and the correct / wrong sounds). Respect the existing mute / sound setting. Handle the browser autoplay lock the same way the existing sounds do (resume the audio context on the first user tap).
+G8. Colors only from the existing tokens in colors.css. No new hard-coded colors unless a token does not exist.
+G9. React StrictMode safe: every listener, timer, animation and audio node you add must be cleaned up on unmount.
+G10. After EVERY job, make sure the app builds and there are no console errors, then continue to the next job. Do not stop between jobs and do not ask me questions, use the most reasonable reading and write it in the final report.
+
+JOB 1 - LOUDER BEAST SOUNDS
+1. Find playBeastSound and the 16 synthesized beast sounds (tap and idle for each of the 8 beasts). Find where the master gain / volume is set for them.
+2. The sounds are too quiet today. Add one constant named BEAST_VOLUME_BOOST at the top of the beast sound file with the value 2.5, and multiply every beast sound's gain by it. Every sound must be clearly audible on a phone speaker at normal media volume.
+3. Put one DynamicsCompressorNode (threshold -12, ratio 6, attack 0.003, release 0.15) and then a final GainNode in front of the audio destination for beast sounds only, so the louder sounds never clip or crackle. Beast tap sounds must be at least as loud as beast idle sounds.
+4. Do not change the pitch, the duration or the character of any beast sound, only the loudness. Do not change the volume of the other app sounds in this job.
+5. Keep the existing "audible viewer" rule (a beast only makes sound when the viewer of that beast is visible) and the sound on/off setting.
+
+JOB 2 - INTERFACE LANGUAGE BY LEVEL
+1. Find how the app defines a student's level group today (low / middle / higher). It may be called grade, tier, CEFR band, difficulty, level group or something else. Use the existing value. Do NOT invent a new level system and do NOT ask me. If there are more than three groups, treat the beginner / lowest group as "low" and every group above it as "middle or higher". Write in the final report exactly which field you used.
+2. Create one small i18n layer: src/i18n/strings.ts with two dictionaries, id (the current Indonesian texts, copied word for word) and en (new English texts), plus one hook useT() that returns t(key) and the current language. The language is DERIVED from the student's level group: low = "id", middle and higher = "en". Do not store it as a separate setting.
+3. Move every Indonesian interface text into the dictionaries: buttons, menu and tab labels, headings, dialogs, toasts, tutorial and onboarding texts, question instructions (for example the instruction of picture tap, memory flip, scrambled letters), feedback messages (correct / wrong / streak / level complete), empty states, error messages, tooltips and aria-label texts. Search the whole src folder for Indonesian strings so none is forgotten.
+4. Write natural, simple English for the "en" texts, suitable for learners (short sentences, no slang). Example: "Legenda" becomes "Legend", "Ekspedisi Musim Semi" becomes "Spring Expedition".
+5. Do NOT translate: the English learning content (words, sentences, clues, answers), beast names, island / place names (Forest, Island, Rome, Mountain, Cave), and the student's own name.
+6. The language must switch immediately, without a page reload, when the student moves from the low level to the middle level (and stay English after that). Also set document.documentElement.lang to "id" or "en" to match.
+7. Add a dev-only test override: ?uiLang=en or ?uiLang=id in the URL forces the language, so I can check both languages without playing through levels. Keep it dev only and mention it in the final report.
+8. Check that no text overflows its button or card in English (English is often longer or shorter than Indonesian). Fix any overflow with the existing layout, not by shrinking the font below 12 px.
+
+JOB 3 - SMALLER PLACE LABELS AND LEVEL NODES ON THE MAP
+1. Find the map component. Find the place label pills on the map (the white / sage rounded labels with an icon and the name: Forest, Island, Rome, Mountain, Cave) and the top tab bar with the same names, and the round level nodes (1-1, 1-2 ...).
+2. Make the place label pills on the map about 35 percent smaller: smaller font, smaller icon, smaller padding, smaller lock icon. Keep them readable (font at least 11 px) and keep the same colors and the same locked / active styles.
+3. Make the top tab bar a little smaller as well (about 15 percent: font, icon, padding, gap), so it matches the new labels. Keep the active tab highlighted as it is today.
+4. Make the level nodes about 15 percent smaller. Keep the tap target at least 40 px (use an invisible padding / hit area if the visible circle is smaller). Keep the number, the stars, the lock icon, the current-level glow and the beast head icon (if present) correctly centered and in proportion.
+5. Keep every position on the map exactly where it is now (same coordinates, same path). Only the sizes change. Check that the labels do not cover the level nodes any more than before, and ideally less.
+6. Use one shared size constant or CSS variable for each of the three sizes so it is easy to adjust later.
+
+JOB 4 - CARD FLIP ANIMATION AND SOUND
+My attached video (Flipped_card_animation.mp4) shows the effect. What the video shows: a card turns around its vertical axis like a real card; it is edge-on (a thin line) at the halfway point; the back side is replaced by the front side during the turn; the card has a little skew and tilt while turning and settles smoothly with a tiny bounce at the end. Total motion is about 0.7 to 0.9 seconds.
+1. Find every place where a card is flipped or revealed in the app (at minimum the Memory Flip question; also any flashcard or vocabulary card screen if it exists). Create ONE shared component or hook (for example src/ui/FlipCard.tsx) and use it in all those places. Do not duplicate the animation code.
+2. Build the flip with CSS 3D: a wrapper with perspective 900px, an inner element with transform-style: preserve-3d, two faces with backface-visibility: hidden, the back face pre-rotated 180 degrees.
+3. Animation: rotateY from 0 to 180 degrees over 700 ms with easing cubic-bezier(0.45, 0, 0.2, 1). During the turn add a small rotateZ wobble (about 3 degrees at the start, back to 0 at the end), a scale pulse up to 1.04 at the halfway point, and a small settle overshoot at the end (about 4 degrees over, then back). Use the Web Animations API or CSS keyframes. Flipping back to hide the card uses the same animation reversed.
+4. Memory Flip game logic does not change (matching, mismatch flip-back delay, score). Only the visual flip is replaced. A mismatched pair must stay visible long enough to see the animation finish before flipping back.
+5. While a card is mid-flip it must ignore extra taps, so the state can never get stuck half turned.
+6. Sound: use my attached sound, see "ATTACHED SOUND FILES" below. Play card-flip once at the START of every flip (both directions). Playing two cards quickly may overlap, which is fine, but each flip plays only one sound. Do not play it again for the same flip.
+7. Reduced motion: replace the turn with a 150 ms cross-fade between the two faces. The sound still plays.
+
+JOB 5 - CORRECT AND WRONG ANSWER SOUNDS
+1. Find where the correct answer sound and the wrong answer sound are played when a student answers a question (all question types, the feedback bar / popup, and any other place that uses the same two sounds).
+2. Replace those two sounds with my attached files answer-correct.mp3 and answer-wrong.mp3. The old synthesized correct / wrong sounds are no longer used for answers. Do not delete the old code until the new sound works, then remove only the dead code that is now unused.
+3. Play exactly one sound per answer, at the same moment the old sound played. Never play both. Never play twice for one answer. If a new answer starts while the previous sound is still playing, stop the previous sound first.
+4. Keep the existing sound on/off setting and the autoplay-lock handling.
+5. Do not change other sounds (streak, level complete, button taps) in this job.
+
+ATTACHED SOUND FILES (used by Job 4 and Job 5)
+I am attaching three audio files together with this prompt: card-flip.mp3, answer-correct.mp3, answer-wrong.mp3.
+1. Put them in public/sounds/ with exactly those names (if the project uses a different static folder, use that one and write it in the final report).
+2. Load them in the existing sound manager with the Web Audio API (fetch, then decodeAudioData, into an AudioBuffer cache), preload them after the first user tap so playback has no delay, and play them through a normal GainNode at volume 1.0. If the project's sound manager uses HTMLAudioElement instead, follow that style, but still preload them.
+3. If a file is missing or fails to load, do not crash and do not stay silent: fall back to the old sound for that case and report it clearly in the final report so I can upload the file.
+4. Do not re-encode, rename or edit the audio files.
+
+JOB 6 - DRAGGING ANIMATIONS FOR CATEGORY SORT, SENTENCE BUILDER AND SCRAMBLED LETTERS
+First create one small shared helper for dragging, for example src/ui/drag/useDragItem.ts (use Pointer Events: pointerdown, pointermove, pointerup, pointercancel, with setPointerCapture). If the Drag and Match question already has a drag helper, reuse it instead of making a second one. Rules for the helper:
+- The dragged item follows the finger / mouse with transform: translate3d, so it moves smoothly (no layout jumps).
+- While dragging: the item scales to 1.08, gets a soft shadow, and gets the highest z-index. A dim placeholder stays in its old place so the layout does not jump.
+- The target area under the pointer (a category box, a sentence slot, an answer slot) gets a highlight (a border or a glow using the tokens) while the item is over it.
+- On drop on a valid target: the item slides into the exact place with a 200 ms ease-out animation. On drop outside any target: the item glides back to where it started with a 250 ms ease-out animation.
+- touch-action: none ONLY on the draggable items, so the rest of the page can still scroll. A tap without moving (less than 6 px) must still work as a normal tap, exactly as it does today.
+- Cleanup on unmount, and cancel safely on pointercancel.
+- Reduced motion: no scale or glide, the item just jumps to its place.
+Apply it to these three question types. In all three, the answer checking and the scoring do NOT change; only how items move changes.
+1. Category Sort: each word card can be dragged into a category box. Keep tap-to-select-then-tap-category working as well, if the question has it today. When a card lands in a box it slides in and the boxes' lists re-arrange smoothly (animate the neighbours with a short FLIP transition of 180 ms).
+2. Sentence Builder: each word chip can be dragged from the word bank into the sentence line, and chips already in the sentence line can be dragged to reorder or dragged back to the bank. While dragging over the sentence line, the other chips slide aside to show the free gap (FLIP animation, 180 ms). Keep tapping a chip to move it working as it does today, but now with a short sliding animation from where it was to where it lands.
+3. Scrambled Letters (guess one word): when the student taps a letter tile, the tile flies from the letter pool to the next empty answer slot with a 220 ms animation (FLIP: measure the old and new positions, animate the difference). Tapping a letter in the answer slots flies it back to the pool in the same way. In addition, the student can press and drag a letter tile directly into any answer slot or reorder the letters inside the slots, using the shared helper. A pressed tile shows a small press effect (scale 0.94 while pressed, then the lift effect while dragging). If a slot is already filled, dropping a letter on it swaps the two letters.
+
+VERIFY (do this yourself before the final report)
+1. Beast sounds: tap each of the 8 beasts and listen to the gain values: every beast sound is multiplied by BEAST_VOLUME_BOOST and passes through the compressor. List the 16 sounds with the final gain used for each.
+2. Language: open the app with ?uiLang=id and ?uiLang=en and go through map, quiz, result screen, settings and dialogs. Report any Indonesian text still visible in English mode. Report the number of strings moved into the dictionaries and the field used for the level group.
+3. Sizes: report the old and new size (px) of the place labels, the top tabs and the level nodes.
+4. Flip: confirm that all card flips in the app use the shared FlipCard, list the files, and confirm that the sound plays once per flip.
+5. Answer sounds: confirm that every place that played the old correct / wrong sound now plays the attached files, once per answer.
+6. Dragging: confirm for each of the three question types that: a tap still works, a drag works with touch and mouse, a wrong drop glides back, and the answer logic is unchanged.
+7. Run the build. No TypeScript errors, no console errors or warnings caused by these changes.
+
+FINAL REPORT (only after all 6 jobs are done)
+Write a short report with: the list of files changed or created per job; the exact answers to the VERIFY points above; anything that fell back (for example a missing sound file) or that you had to interpret; and anything you could not do, with the reason. End with the line "PROGRESS: ALL 6 JOBS DONE".

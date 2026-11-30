@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { getCurrentUiLang, tFor } from '../i18n/strings';
 
 interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -18,7 +19,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     return {
       hasError: true,
-      errorMessage: error.message || 'Terjadi kesalahan pada tampilan aplikasi.',
+      errorMessage: error.message || tFor(getCurrentUiLang(), 'error.defaultMessage'),
     };
   }
 
@@ -30,6 +31,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   render() {
     if (this.state.hasError) {
+      const lang = getCurrentUiLang();
       return (
         <div className="flow-page" role="alert">
           <main className="flow-container flow-container--centered">
@@ -37,14 +39,13 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               <div className="onboarding-emblem" aria-hidden="true">
                 <span>🛠️</span>
               </div>
-              <h1 className="flow-heading">Terjadi Kendala Tampilan</h1>
+              <h1 className="flow-heading">{tFor(lang, 'error.heading')}</h1>
               <p className="flow-subcopy">
-                Ekspedisi mengalami galat tak terduga, namun progres belajarmu tetap tersimpan aman
-                di peramban.
+                {tFor(lang, 'error.body')}
               </p>
               {this.state.errorMessage && (
                 <p className="auth-muted-copy" style={{ fontSize: '0.82rem' }}>
-                  Detail: {this.state.errorMessage}
+                  {tFor(lang, 'error.detailPrefix')} {this.state.errorMessage}
                 </p>
               )}
               <div className="flow-footer-actions" style={{ width: '100%' }}>
@@ -53,7 +54,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
                   className="btn btn--primary"
                   onClick={() => window.location.reload()}
                 >
-                  Muat Ulang Halaman
+                  {tFor(lang, 'error.reload')}
                 </button>
                 <button
                   type="button"
@@ -63,7 +64,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
                     window.location.assign('/map');
                   }}
                 >
-                  Kembali ke Peta
+                  {tFor(lang, 'error.backToMap')}
                 </button>
               </div>
             </div>

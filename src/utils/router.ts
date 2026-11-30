@@ -1,4 +1,5 @@
 import type { AuthScreenMode, NavTab } from '../data/models';
+import { getLocalizedRouteTitle, type UiLang } from '../i18n/strings';
 
 export type AppRoute =
   | { kind: 'root' }
@@ -102,39 +103,8 @@ export function buildUrlForRoute(route: AppRoute): string {
   }
 }
 
-export function getDocumentTitleForRoute(route: AppRoute): string {
-  switch (route.kind) {
-    case 'auth':
-      return 'Masuk — Word Explorer';
-    case 'onboarding':
-      return 'Selamat Datang — Word Explorer';
-    case 'questionnaire':
-      return 'Kuesioner Belajar — Word Explorer';
-    case 'diagnostic':
-      return 'Diagnostic Test — Word Explorer';
-    case 'tab':
-      switch (route.tab) {
-        case 'map':
-          return 'Peta Petualangan — Word Explorer';
-        case 'camp':
-          return 'Camp Penjelajah — Word Explorer';
-        case 'lexicon':
-          return 'Explorer Lexicon — Word Explorer';
-        case 'lore':
-          return 'Adventure Lore — Word Explorer';
-        case 'beasts':
-          return 'Sahabat Hewan — Word Explorer';
-        case 'settings':
-          return 'Pengaturan — Word Explorer';
-      }
-      break;
-    case 'quiz':
-      return `Misi Level ${route.levelId} — Word Explorer`;
-    case 'not_found':
-      return 'Halaman Tidak Ditemukan — Word Explorer';
-    case 'root':
-      return 'Word Explorer — Petualangan Kosakata SMP';
-  }
+export function getDocumentTitleForRoute(route: AppRoute, lang: UiLang = 'id'): string {
+  return getLocalizedRouteTitle(route, lang);
 }
 
 const SCROLL_STORAGE_KEY = 'we_history_scroll_positions_v1';

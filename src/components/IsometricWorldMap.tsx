@@ -29,6 +29,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from './ExpeditionIcons';
+import { useT } from '../i18n/strings';
 
 import mapArtworkWebp from '../assets/peta_petualangan_portrait.webp';
 import mapArtworkJpg from '../assets/peta_petualangan_portrait.jpg';
@@ -84,6 +85,7 @@ export function IsometricWorldMap({
   totalStars,
   completedCount,
 }: IsometricWorldMapProps) {
+  const { t } = useT();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapImgRef = useRef<HTMLImageElement>(null);
   const [viewport, setViewport] = useState({ width: 390, height: 680 });
@@ -558,7 +560,7 @@ export function IsometricWorldMap({
       data-lenis-prevent=""
       tabIndex={0}
       role="region"
-      aria-label="Kanvas Peta Petualangan interaktif. Gunakan mouse drag, gulir roda zoom, atau tombol panah keyboard."
+      aria-label={t('map.canvasAria')}
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -571,7 +573,7 @@ export function IsometricWorldMap({
         <div
           className="map-stage-strip"
           role="toolbar"
-          aria-label="Lompat cepat ke wilayah peta"
+          aria-label={t('map.jumpStripAria')}
           data-lenis-prevent=""
         >
           {EXPLORATION_REGIONS.map((region) => {
@@ -585,16 +587,16 @@ export function IsometricWorldMap({
                 data-testid={`jump_stage_${region.stageNumber}`}
                 onClick={() => focusMapCoord(region.pixelX, region.pixelY, viewport.width >= 1024 ? 1.55 : 1.4)}
               >
-                <span aria-hidden="true">{region.iconEmoji}</span>
+                <span className="stage-jump-emoji" aria-hidden="true">{region.iconEmoji}</span>
                 <span>{region.shortName}</span>
-                {isCurrent && <CompassIcon size={12} />}
-                {!unlocked && <LockIcon size={12} />}
+                {isCurrent && <CompassIcon size={10} />}
+                {!unlocked && <LockIcon size={10} />}
               </button>
             );
           })}
         </div>
 
-        <div className="map-stats-pill" aria-label={`Total bintang ${totalStars}, selesai ${completedCount} dari 50 level`}>
+        <div className="map-stats-pill" aria-label={t('map.statsAria', { stars: totalStars, completed: completedCount })}>
           <span className="map-stats-item">
             <StarIcon size={15} filled className="map-stats-star-icon" />
             <span>{totalStars}</span>
@@ -623,7 +625,7 @@ export function IsometricWorldMap({
           <img
             ref={mapImgRef}
             src={withRetryQuery(mapArtworkJpg, retryNonce)}
-            alt="Ilustrasi Peta Pulau Petualangan Word Explorer"
+            alt={t('map.imgAlt')}
             className={`map-artwork-img ${imageStatus === 'error' ? 'is-error' : ''}`}
             width={NATIVE_MAP_WIDTH}
             height={NATIVE_MAP_HEIGHT}
@@ -698,12 +700,15 @@ export function IsometricWorldMap({
                 top: `${(region.bannerY / NATIVE_MAP_HEIGHT) * 100}%`,
               }}
               data-testid={`region_banner_${region.name}`}
-              aria-label={`Wilayah ${region.name}, status ${unlocked ? 'terbuka' : 'terkunci'}`}
+              aria-label={t('map.regionPillAria', {
+                name: region.name,
+                status: unlocked ? t('common.unlocked').toLowerCase() : t('common.locked').toLowerCase(),
+              })}
               onClick={() => onRegionClick(region)}
             >
-              <span aria-hidden="true">{region.iconEmoji}</span>
+              <span className="map-region-emoji" aria-hidden="true">{region.iconEmoji}</span>
               <span>{region.shortName}</span>
-              {!unlocked && <LockIcon size={12} />}
+              {!unlocked && <LockIcon size={8} />}
             </button>
           );
         })}
@@ -714,10 +719,10 @@ export function IsometricWorldMap({
           const isCompleted = level.status === 'COMPLETED';
           const isMilestone = level.levelNumber === 10;
           const statusLabel = isCompleted
-            ? `selesai dengan ${level.stars} bintang`
+            ? t('map.levelCompletedStatus', { stars: level.stars })
             : isAvailable
-              ? 'tersedia untuk dimainkan'
-              : 'masih terkunci';
+              ? t('map.levelAvailableStatus')
+              : t('map.levelLockedStatus');
 
           return (
             <button
@@ -729,10 +734,14 @@ export function IsometricWorldMap({
                 top: `${(level.posY / NATIVE_MAP_HEIGHT) * 100}%`,
               }}
               data-testid={`level_node_${level.stageNumber}_${level.levelNumber}`}
-              aria-label={`Level ${level.id}: ${level.title}, ${statusLabel}`}
+              aria-label={t('map.levelNodeAria', {
+                id: level.id,
+                title: level.title,
+                status: statusLabel,
+              })}
               onClick={() => {
                 if (level.status === 'LOCKED') {
-                  setLockedAlert(`Selesaikan level sebelumnya untuk membuka ${level.id}!`);
+                  setLockedAlert(t('map.lockedLevelToast', { id: level.id }));
                   return;
                 }
                 onLevelClick(level);
@@ -752,9 +761,9 @@ export function IsometricWorldMap({
                 }`}
               >
                 {level.status === 'LOCKED' ? (
-                  <LockIcon size={13} />
+                  <LockIcon size={11} />
                 ) : isMilestone && !isCompleted ? (
-                  <FlagIcon size={14} />
+                  <FlagIcon size={12} />
                 ) : (
                   level.id
                 )}
@@ -765,7 +774,7 @@ export function IsometricWorldMap({
                   {[1, 2, 3].map((s) => (
                     <StarIcon
                       key={s}
-                      size={9}
+                      size={8}
                       filled={s <= level.stars}
                       style={{
                         color: s <= level.stars ? 'var(--color-reward-strong)' : 'var(--color-locked)',
@@ -784,11 +793,11 @@ export function IsometricWorldMap({
             className="explorer-pin"
             style={{
               left: `${(activeLevel.posX / NATIVE_MAP_WIDTH) * 100}%`,
-              top: `calc(${(activeLevel.posY / NATIVE_MAP_HEIGHT) * 100}% - 22px)`,
+              top: `calc(${(activeLevel.posY / NATIVE_MAP_HEIGHT) * 100}% - 19px)`,
               animation: !effectiveReducedMotion && isPopAnimating ? 'explorerPinPop 300ms ease' : undefined,
             }}
             data-testid="adventurer_explorer_pin"
-            aria-label={`Posisi kamu: ${companionName}`}
+            aria-label={t('map.explorerPosAria', { name: companionName })}
             role="img"
           >
             <div
@@ -824,7 +833,7 @@ export function IsometricWorldMap({
               {headIconState.url ? (
                 <img
                   src={headIconState.url}
-                  alt={`Posisi kamu: ${companionName}`}
+                  alt={t('map.explorerPosAria', { name: companionName })}
                   style={{
                     position: 'relative',
                     width: '100%',
@@ -865,14 +874,14 @@ export function IsometricWorldMap({
           aria-live="polite"
           data-testid="map_image_error_banner"
         >
-          <span className="map-image-error-text">Gambar peta gagal dimuat</span>
+          <span className="map-image-error-text">{t('map.imgErrorText')}</span>
           <button
             type="button"
             className="btn btn--primary map-image-retry-btn"
             data-testid="retry_map_image_button"
             onClick={handleRetryImage}
           >
-            Coba lagi
+            {t('common.retry')}
           </button>
         </div>
       )}
@@ -914,15 +923,15 @@ export function IsometricWorldMap({
             data-testid="map_legend_card"
             data-lenis-prevent=""
             role="region"
-            aria-label="Legenda Peta"
+            aria-label={t('map.legendAria')}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <strong style={{ fontFamily: 'var(--font-display)', fontSize: '0.8rem' }}>
-                LEGENDA PETA
+                {t('map.legendHeading')}
               </strong>
               <button
                 type="button"
-                aria-label="Tutup legenda"
+                aria-label={t('map.legendCloseAria')}
                 onClick={() => setShowLegend(false)}
                 style={{
                   display: 'inline-flex',
@@ -942,15 +951,15 @@ export function IsometricWorldMap({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span className="map-node-circle map-node-circle--completed" style={{ width: 20, height: 20, fontSize: 10 }}>✓</span>
-              <span>Level Selesai &amp; Bintang</span>
+              <span>{t('map.legendCompleted')}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span className="map-node-circle map-node-circle--available" style={{ width: 20, height: 20, fontSize: 10 }}>1</span>
-              <span>Level Aktif Siap Dimainkan</span>
+              <span>{t('map.legendAvailable')}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span className="map-node-circle map-node-circle--locked" style={{ width: 20, height: 20 }}><LockIcon size={10} /></span>
-              <span style={{ color: 'var(--color-text-muted-on-paper)' }}>Jalur Belum Terbuka</span>
+              <span style={{ color: 'var(--color-text-muted-on-paper)' }}>{t('map.legendLocked')}</span>
             </div>
             <button
               type="button"
@@ -963,7 +972,7 @@ export function IsometricWorldMap({
               }}
             >
               <HelpIcon size={16} />
-              <span>Putar Ulang Panduan</span>
+              <span>{t('map.legendReplayGuide')}</span>
             </button>
           </div>
         )}
@@ -975,16 +984,16 @@ export function IsometricWorldMap({
           onClick={() => setShowLegend((prev) => !prev)}
         >
           <MapIcon size={16} />
-          <span>Legenda</span>
+          <span>{t('map.legendBtn')}</span>
         </button>
       </div>
 
       {/* Bottom-Right Map Control Dock */}
-      <div className="map-zoom-dock" role="group" aria-label="Kontrol zoom dan fokus peta">
+      <div className="map-zoom-dock" role="group" aria-label={t('map.zoomDockAria')}>
         <button
           type="button"
           className="map-dock-btn"
-          aria-label="Pusatkan ke penjelajah"
+          aria-label={t('map.recenterAria')}
           data-testid="recenter_explorer_button"
           onClick={() =>
             activeLevel && focusMapCoord(activeLevel.posX, activeLevel.posY, Math.max(scale, 1.35))
@@ -995,7 +1004,7 @@ export function IsometricWorldMap({
         <button
           type="button"
           className="map-dock-btn"
-          aria-label="Reset posisi peta"
+          aria-label={t('map.resetAria')}
           data-testid="reset_map_button"
           onClick={() => {
             setScale(1.0);
@@ -1007,7 +1016,7 @@ export function IsometricWorldMap({
         <button
           type="button"
           className="map-dock-btn"
-          aria-label="Perbesar peta"
+          aria-label={t('map.zoomInAria')}
           data-testid="zoom_in_button"
           onClick={() => applyZoom(1.25)}
         >
@@ -1016,7 +1025,7 @@ export function IsometricWorldMap({
         <button
           type="button"
           className="map-dock-btn"
-          aria-label="Perkecil peta"
+          aria-label={t('map.zoomOutAria')}
           data-testid="zoom_out_button"
           onClick={() => applyZoom(0.8)}
         >

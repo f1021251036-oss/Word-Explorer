@@ -6,6 +6,7 @@ import {
   ShieldIcon,
 } from '../components/ExpeditionIcons';
 import type { AuthScreenMode, BackendConfigStatus } from '../data/models';
+import { useT } from '../i18n/strings';
 
 interface AuthScreenProps {
   mode: AuthScreenMode;
@@ -34,6 +35,7 @@ export function AuthScreen({
   onQuickDemo,
   onToggleBackendDialog,
 }: AuthScreenProps) {
+  const { t } = useT();
   const [gisRendered, setGisRendered] = useState(false);
   const gisContainerRef = useRef<HTMLDivElement>(null);
 
@@ -118,7 +120,7 @@ export function AuthScreen({
     <div className="auth-page">
       <div className="auth-layout">
         {/* Left Hero Visual Column */}
-        <section className="auth-hero-card" aria-label="Pengantar Word Explorer">
+        <section className="auth-hero-card" aria-label={t('auth.heroAria')}>
           <img
             src="/assets/img_login_hero_adventure.jpg"
             alt="Word Explorer Adventure Realm"
@@ -130,24 +132,21 @@ export function AuthScreen({
           />
           <div className="auth-hero-scrim" aria-hidden="true" />
           <div className="auth-hero-overlay">
-            <span className="auth-hero-kicker">PETUALANGAN KOSAKATA SMP</span>
+            <span className="auth-hero-kicker">{t('auth.heroKicker')}</span>
             <h1 className="auth-hero-title">WORD EXPLORER</h1>
-            <p className="auth-hero-sub">
-              Jelajahi 5 wilayah fantasi, selesaikan 50 pos survei interaktif, kumpulkan bintang
-              masteri, dan buka sahabat hewan legendaris di browser mana saja.
-            </p>
+            <p className="auth-hero-sub">{t('auth.heroSub')}</p>
           </div>
         </section>
 
         {/* Right Form Card */}
-        <section className="auth-form-col" aria-label="Formulir Masuk Ekspedisi">
+        <section className="auth-form-col" aria-label={t('auth.formAria')}>
           <div className="auth-card">
             <div className="auth-header-block" style={{ marginBottom: '24px', textAlign: 'center' }}>
               <h2 className="auth-section-heading" style={{ fontSize: '1.4rem', marginBottom: '8px' }}>
-                Masuk Ekspedisi
+                {t('auth.heading')}
               </h2>
               <p className="auth-muted-copy" style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-muted-on-paper)' }}>
-                Masuk dengan akun Google untuk menyimpan progres petualanganmu.
+                {t('auth.subheading')}
               </p>
             </div>
 
@@ -185,12 +184,12 @@ export function AuthScreen({
                   style={{ minHeight: '48px', fontSize: '1rem', fontWeight: 600 }}
                 >
                   <span aria-hidden="true" style={{ fontSize: '1.2rem', marginRight: '8px' }}>G</span>
-                  <span>{isLoading ? 'Memproses Masuk...' : 'Masuk dengan Google'}</span>
+                  <span>{isLoading ? t('auth.signingIn') : t('auth.signInGoogle')}</span>
                 </button>
               )}
 
               <div className="auth-divider">
-                <span>ATAU</span>
+                <span>{t('auth.or')}</span>
               </div>
 
               <button
@@ -202,7 +201,7 @@ export function AuthScreen({
                 style={{ minHeight: '48px', fontSize: '1rem' }}
               >
                 <CompassIcon size={18} />
-                <span>Jelajahi Demo (Arka Explorer)</span>
+                <span>{t('auth.quickDemo')}</span>
               </button>
             </div>
           </div>
@@ -214,37 +213,41 @@ export function AuthScreen({
             data-testid="backend_status_button"
           >
             <ShieldIcon size={16} />
-            <span>Status Backend &amp; Keamanan Integrasi</span>
+            <span>{t('auth.backendStatusBtn')}</span>
           </button>
 
-          <p className="auth-footer-note">
-            Dirancang untuk siswa SMP belajar kosakata bahasa Inggris dengan seru dan mandiri.
-          </p>
+          <p className="auth-footer-note">{t('auth.footerNote')}</p>
         </section>
       </div>
 
       {showBackendDialog && (
         <AccessibleDialog
-          title="Status Konfigurasi Backend"
+          title={t('auth.backendDialogTitle')}
           onClose={() => onToggleBackendDialog(false)}
           maxWidthPx={600}
         >
           <p style={{ marginTop: 0, color: 'var(--color-text-muted-on-paper)', fontSize: '0.88rem' }}>
-            Keterbukaan status layanan autentikasi Google dan batasan harian pada versi web:
+            {t('auth.backendDialogDesc')}
           </p>
           <div className="backend-status-list">
             <StatusRow
-              title="Google OAuth 2.0 Web Client ID"
+              title={t('auth.oauthTitle')}
               active={backendStatus.googleOAuthClientIdConfigured}
+              activeLabel={t('auth.statusActive')}
+              pendingLabel={t('auth.statusNeedsEnv')}
               details={
                 backendStatus.googleOAuthClientIdConfigured
-                  ? `Terkonfigurasi (${backendStatus.googleOAuthClientIdPreview ?? 'Server siap'}...)`
-                  : 'Isi VITE_GOOGLE_WEB_CLIENT_ID & GOOGLE_WEB_CLIENT_ID di environment server.'
+                  ? t('auth.oauthConfigured', {
+                      preview: backendStatus.googleOAuthClientIdPreview ?? t('auth.serverReady'),
+                    })
+                  : t('auth.oauthMissing')
               }
             />
             <StatusRow
-              title="Batas Petualangan Harian"
+              title={t('auth.dailyLimitTitle')}
               active
+              activeLabel={t('auth.statusActive')}
+              pendingLabel={t('auth.statusNeedsEnv')}
               details={backendStatus.dailyLimitStatus}
             />
           </div>
@@ -254,7 +257,7 @@ export function AuthScreen({
               className="btn btn--primary"
               onClick={() => onToggleBackendDialog(false)}
             >
-              Tutup
+              {t('common.close')}
             </button>
           </div>
         </AccessibleDialog>
@@ -266,10 +269,14 @@ export function AuthScreen({
 function StatusRow({
   title,
   active,
+  activeLabel,
+  pendingLabel,
   details,
 }: {
   title: string;
   active: boolean;
+  activeLabel: string;
+  pendingLabel: string;
   details: string;
 }) {
   return (
@@ -279,10 +286,10 @@ function StatusRow({
         <span className={`pill-badge ${active ? 'pill-badge--available' : 'pill-badge--active'}`}>
           {active ? (
             <>
-              <CheckmarkIcon size={12} /> AKTIF
+              <CheckmarkIcon size={12} /> {activeLabel}
             </>
           ) : (
-            'PERLU ENV'
+            pendingLabel
           )}
         </span>
       </div>

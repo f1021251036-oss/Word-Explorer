@@ -29,6 +29,7 @@ import {
   type LevelInfo,
   type UserProfile,
 } from '../data/models';
+import { getLocalizedLearningPathMeta, useT } from '../i18n/strings';
 
 interface DashboardScreenProps {
   profile: UserProfile | null;
@@ -61,7 +62,8 @@ export function DashboardScreen({
   onReplayGuide,
   onChangePath,
 }: DashboardScreenProps) {
-  const pathMeta = LEARNING_PATH_META[selectedPath];
+  const { t, lang } = useT();
+  const pathMeta = getLocalizedLearningPathMeta(LEARNING_PATH_META[selectedPath], lang);
   const totalAssignedVocab =
     dailyVocabAssignments.length > 0 ? dailyVocabAssignments.length : pathMeta.dailyWordPoolSize;
   const completedVocabCount = dailyVocabAssignments.filter(
@@ -117,7 +119,7 @@ export function DashboardScreen({
             <div className="dossier-avatar-ring">
               <img
                 src="/assets/char_adventurer_explorer.jpg"
-                alt="Avatar Penjelajah"
+                alt={t('camp.avatarAlt')}
                 className="dossier-avatar-img"
                 width={68}
                 height={68}
@@ -140,7 +142,7 @@ export function DashboardScreen({
                 </span>
               </div>
               <p className="dossier-subtext">
-                Target Harian: {totalAssignedVocab} kata • Maks {DAILY_LEVEL_LIMIT} pos/hari
+                {t('camp.dailyTargetLine', { words: totalAssignedVocab, limit: DAILY_LEVEL_LIMIT })}
               </p>
             </div>
           </div>
@@ -153,7 +155,7 @@ export function DashboardScreen({
             data-testid="camp_replay_guide_button"
           >
             <HelpIcon size={18} />
-            <span>Putar Ulang Panduan Peta</span>
+            <span>{t('camp.replayGuideBtn')}</span>
           </button>
         </ParchmentDossierCard>
 
@@ -161,7 +163,7 @@ export function DashboardScreen({
         <m.section
           className="expedition-log-card camp-motion-card"
           data-testid="daily_progress_dashboard_card"
-          aria-label="Log Ekspedisi Hari Ini"
+          aria-label={t('camp.logCardAria')}
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.08 }}
@@ -171,9 +173,9 @@ export function DashboardScreen({
           <div className="expedition-log-head">
             <div className="expedition-log-title">
               <TentIcon size={20} style={{ color: 'var(--accent-camp)' }} />
-              <h2>TODAY&apos;S EXPEDITION LOG</h2>
+              <h2>{t('camp.logTitle')}</h2>
             </div>
-            <span className="pocketwatch-badge" title="Reset batas harian">
+            <span className="pocketwatch-badge" title={t('camp.resetTitle')}>
               <LanternIcon size={14} />
               <span><MidnightCountdown /></span>
             </span>
@@ -183,22 +185,23 @@ export function DashboardScreen({
             <div className="log-insert-card">
               <div className="log-insert-kicker">
                 <BookIcon size={14} />
-                <span>VOCABULARY</span>
+                <span>{t('camp.vocabKicker')}</span>
               </div>
-              <strong className="log-insert-value">{totalAssignedVocab} Words</strong>
+              <strong className="log-insert-value">{t('camp.vocabWords', { count: totalAssignedVocab })}</strong>
               <span className="log-insert-stat">
-                <CheckmarkIcon size={12} style={{ color: 'var(--color-success-strong)' }} /> {completedVocabCount} Active
+                <CheckmarkIcon size={12} style={{ color: 'var(--color-success-strong)' }} />{' '}
+                {t('camp.vocabActive', { count: completedVocabCount })}
               </span>
-              <span className="log-insert-muted">Mastered: {masteredVocabCount}</span>
+              <span className="log-insert-muted">{t('camp.vocabMastered', { count: masteredVocabCount })}</span>
             </div>
 
             <div className={`log-insert-card ${dailyCompletedCount >= DAILY_LEVEL_LIMIT ? 'is-complete' : ''}`}>
               <div className="log-insert-kicker">
                 <MapIcon size={14} />
-                <span>DAILY WAYPOINTS</span>
+                <span>{t('camp.waypointsKicker')}</span>
               </div>
               <strong className="log-insert-value">
-                {dailyCompletedCount} / {DAILY_LEVEL_LIMIT} Done
+                {t('camp.waypointsDone', { done: dailyCompletedCount, limit: DAILY_LEVEL_LIMIT })}
               </strong>
               <HandDrawnWindingTrail
                 completedSteps={dailyCompletedCount}
@@ -210,19 +213,19 @@ export function DashboardScreen({
                 style={{ color: remainingDailyLevels === 0 ? 'var(--color-success-strong)' : 'var(--color-text-on-paper)' }}
               >
                 {remainingDailyLevels === 0
-                  ? 'Batas Harian Tercapai ✓'
-                  : `${remainingDailyLevels} Waypoints Tersisa`}
+                  ? t('camp.dailyLimitReached')
+                  : t('camp.waypointsRemaining', { remaining: remainingDailyLevels })}
               </span>
             </div>
           </div>
 
           <div className="expedition-log-footer">
             <div>
-              <span className="log-footer-kicker">WILAYAH AKTIF</span>
+              <span className="log-footer-kicker">{t('camp.activeRegionKicker')}</span>
               <strong className="log-footer-value">{currentChapterName}</strong>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <span className="log-footer-kicker">POS AKTIF</span>
+              <span className="log-footer-kicker">{t('camp.activePostKicker')}</span>
               <strong className="log-footer-stage">Level {nextAvailableLevel?.id ?? '1-1'}</strong>
             </div>
           </div>
@@ -240,16 +243,16 @@ export function DashboardScreen({
             onClick={() => onContinueToMap(nextAvailableLevel)}
             label={
               dailyCompletedCount >= DAILY_LEVEL_LIMIT
-                ? 'Lihat Peta Petualangan'
-                : 'Lanjutkan Petualangan'
+                ? t('camp.ctaViewMap')
+                : t('camp.ctaContinue')
             }
             subLabel={
               dailyCompletedCount >= DAILY_LEVEL_LIMIT ? (
                 <>
-                  3 pos hari ini selesai • Reset dalam <MidnightCountdown />
+                  {t('camp.ctaDonePrefix')} <MidnightCountdown />
                 </>
               ) : (
-                `Menuju ${nextAvailableLevel?.title ?? 'Stage 1-1'}`
+                t('camp.ctaToward', { title: nextAvailableLevel?.title ?? 'Stage 1-1' })
               )
             }
             testTag="continue_adventure_button"
@@ -275,21 +278,21 @@ export function DashboardScreen({
                 </span>
               }
             />
-            <span className="stat-seal-label">STREAK BELAJAR</span>
+            <span className="stat-seal-label">{t('camp.streakCardLabel')}</span>
           </div>
           <p className="stat-seal-number streak-number-value" data-testid="dashboard_streak_value">
-            {currentStreak} Hari
+            {t('camp.streakDays', { count: currentStreak })}
           </p>
-          <p className="stat-seal-caption">Rekor Terbaik: {profile?.bestStreak ?? 0} hari</p>
+          <p className="stat-seal-caption">{t('camp.bestRecord', { count: profile?.bestStreak ?? 0 })}</p>
           {isDailyGoalAchieved && (
             <span className="streak-goal-badge" role="status" data-testid="streak_goal_achieved_badge">
               <CheckmarkIcon size={12} />
               <span>
                 {dailyLevelsGoalAchieved && dailyVocabGoalAchieved
-                  ? 'Target Ekspedisi & Kosakata Tercapai!'
+                  ? t('camp.goalBoth')
                   : dailyLevelsGoalAchieved
-                    ? 'Target 3 Pos Harian Tercapai!'
-                    : 'Target Kosakata Harian Tercapai!'}
+                    ? t('camp.goalLevels')
+                    : t('camp.goalVocab')}
               </span>
             </span>
           )}
@@ -298,19 +301,19 @@ export function DashboardScreen({
         <ParchmentDossierCard motionIndex={4}>
           <div className="stat-seal-header">
             <WaxSealBadge size={34} icon={<StarIcon size={16} />} />
-            <span className="stat-seal-label">TOTAL BINTANG</span>
+            <span className="stat-seal-label">{t('camp.totalStarsLabel')}</span>
           </div>
           <p className="stat-seal-number">{totalStars} / 150</p>
-          <p className="stat-seal-caption">{completedLevels} / 50 level diselesaikan</p>
+          <p className="stat-seal-caption">{t('camp.levelsCompletedCaption', { done: completedLevels })}</p>
         </ParchmentDossierCard>
 
         {/* 5. Expedition World Route */}
         <ParchmentDossierCard motionIndex={5}>
           <div className="world-route-head">
             <div>
-              <h2 className="dossier-card-heading">RUTE DUNIA EKSPEDISI</h2>
+              <h2 className="dossier-card-heading">{t('camp.worldRouteHeading')}</h2>
               <p className="dossier-subtext">
-                5 Wilayah × 10 Level • Batas {DAILY_LEVEL_LIMIT} level baru/hari
+                {t('camp.worldRouteSub', { limit: DAILY_LEVEL_LIMIT })}
               </p>
             </div>
             <WaxSealBadge size={36} label={`${completedLevels}/50`} />
@@ -331,13 +334,13 @@ export function DashboardScreen({
 
         {/* 6. Active Expedition Cadence / Learning Path Selector */}
         <ParchmentDossierCard motionIndex={6}>
-          <h2 className="dossier-card-heading">JALUR PEMBELAJARAN AKTIF</h2>
+          <h2 className="dossier-card-heading">{t('camp.pathCardHeading')}</h2>
           <p className="dossier-subtext" style={{ marginBottom: '10px' }}>
-            Pilih jalur belajar sesuai tingkat kemampuanmu:
+            {t('camp.pathCardSub')}
           </p>
           <div className="path-selector-list">
             {(['LOW', 'MIDDLE', 'HIGH'] as LearningPath[]).map((pathCode) => {
-              const meta = LEARNING_PATH_META[pathCode];
+              const meta = getLocalizedLearningPathMeta(LEARNING_PATH_META[pathCode], lang);
               const isSelected = selectedPath === pathCode;
               const unlocked = profile ? canAccessPath(profile.initialPath, pathCode) : pathCode === 'LOW';
               return (
@@ -362,7 +365,10 @@ export function DashboardScreen({
                       {meta.title} ({meta.cefrLabel})
                     </strong>
                     <small>
-                      {meta.dailyWordPoolSize} kata harian • {meta.uiLanguage}
+                      {t('camp.dailyWordsSummary', {
+                        count: meta.dailyWordPoolSize,
+                        uiLang: meta.uiLanguage,
+                      })}
                     </small>
                   </span>
                 </button>

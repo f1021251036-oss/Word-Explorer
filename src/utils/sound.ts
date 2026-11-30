@@ -2,10 +2,33 @@
  * Synthesized Web Audio API SoundManager + SpeechSynthesis wrapper + crypto helpers.
  * Mirrors SoundManager.kt glockenspiel chords & tactile thuds without copyrighted audio files.
  */
+export const BEAST_VOLUME_BOOST = 2.5;
+
+export type SoundFileKey = 'card-flip' | 'answer-correct' | 'answer-wrong';
+
+const SOUND_FILE_URLS: Record<SoundFileKey, string> = {
+  'card-flip': '/sounds/card-flip.mp3',
+  'answer-correct': '/sounds/answer-correct.mp3',
+  'answer-wrong': '/sounds/answer-wrong.mp3',
+};
+
 class WebSoundManager {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private gestureHooked = false;
+  private audioBuffers = new Map<SoundFileKey, AudioBuffer>();
+  private audioBufferLoads = new Map<SoundFileKey, Promise<AudioBuffer | null>>();
+  private audioLoadStates: Record<SoundFileKey, 'idle' | 'loading' | 'loaded' | 'fallback'> = {
+    'card-flip': 'idle',
+    'answer-correct': 'idle',
+    'answer-wrong': 'idle',
+  };
+  private activeAnswerPlayback: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private beastOutput: {
+    ctx: AudioContext;
+    compressor: DynamicsCompressorNode;
+    finalGain: GainNode;
+  } | null = null;
 
   constructor() {
     this.installFirstGestureUnlock();
@@ -13,6 +36,13 @@ class WebSoundManager {
 
   setEnabled(value: boolean) {
     this.enabled = value;
+    if (!value) {
+      this.stopActiveAnswerSound();
+    }
+  }
+
+  getAudioAssetStates(): Record<SoundFileKey, 'idle' | 'loading' | 'loaded' | 'fallback'> {
+    return { ...this.audioLoadStates };
   }
 
   getAudioStatus(): 'muted' | 'locked' | 'running' {
@@ -25,9 +55,11 @@ class WebSoundManager {
     if (typeof window === 'undefined' || this.gestureHooked) return;
     this.gestureHooked = true;
     const unlock = () => {
-      if (this.ctx && this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => {});
+      const ctx = this.getContext();
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
       }
+      this.preloadAttachedSounds();
       if ('speechSynthesis' in window) {
         try {
           window.speechSynthesis.getVoices();
@@ -59,6 +91,138 @@ class WebSoundManager {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  preloadAttachedSounds() {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    (['card-flip', 'answer-correct', 'answer-wrong'] as SoundFileKey[]).forEach((key) => {
+      void this.loadSoundBuffer(key);
+    });
+  }
+
+  private loadSoundBuffer(key: SoundFileKey): Promise<AudioBuffer | null> {
+    const cached = this.audioBuffers.get(key);
+    if (cached) return Promise.resolve(cached);
+
+    const existingPromise = this.audioBufferLoads.get(key);
+    if (existingPromise) return existingPromise;
+
+    const ctx = this.getContext();
+    if (!ctx || typeof fetch !== 'function') {
+      this.audioLoadStates[key] = 'fallback';
+      return Promise.resolve(null);
+    }
+
+    this.audioLoadStates[key] = 'loading';
+    const loadPromise = fetch(SOUND_FILE_URLS[key])
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} for ${SOUND_FILE_URLS[key]}`);
+        }
+        return res.arrayBuffer();
+      })
+      .then((arrayBuffer) => ctx.decodeAudioData(arrayBuffer))
+      .then((decoded) => {
+        this.audioBuffers.set(key, decoded);
+        this.audioLoadStates[key] = 'loaded';
+        return decoded;
+      })
+      .catch(() => {
+        this.audioLoadStates[key] = 'fallback';
+        return null;
+      });
+
+    this.audioBufferLoads.set(key, loadPromise);
+    return loadPromise;
+  }
+
+  private stopActiveAnswerSound() {
+    const active = this.activeAnswerPlayback;
+    if (!active) return;
+    this.activeAnswerPlayback = null;
+    try {
+      active.source.stop();
+    } catch {
+      // Ignore already stopped source
+    }
+    try {
+      active.source.disconnect();
+      active.gain.disconnect();
+    } catch {
+      // Ignore already disconnected nodes
+    }
+  }
+
+  protected playBufferSound(
+    key: SoundFileKey,
+    onFallback: () => void,
+    gainLevel = 1.0,
+    trackAsAnswer = false
+  ): AudioBufferSourceNode | null {
+    if (!this.enabled) return null;
+    const ctx = this.getContext();
+    if (!ctx) return null;
+
+    if (trackAsAnswer) {
+      this.stopActiveAnswerSound();
+    }
+
+    const buffer = this.audioBuffers.get(key);
+    if (!buffer) {
+      if (this.audioLoadStates[key] === 'idle') {
+        void this.loadSoundBuffer(key);
+      }
+      onFallback();
+      return null;
+    }
+
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(gainLevel, ctx.currentTime);
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      const handle = { source, gain };
+      if (trackAsAnswer) {
+        this.activeAnswerPlayback = handle;
+      }
+      source.onended = () => {
+        if (trackAsAnswer && this.activeAnswerPlayback === handle) {
+          this.activeAnswerPlayback = null;
+        }
+        try {
+          source.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore already disconnected nodes
+        }
+      };
+      source.start(0);
+      return source;
+    } catch {
+      onFallback();
+      return null;
+    }
+  }
+
+  private getBeastDestination(ctx: AudioContext): AudioNode {
+    if (this.beastOutput && this.beastOutput.ctx === ctx) {
+      return this.beastOutput.compressor;
+    }
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.setValueAtTime(-12, ctx.currentTime);
+    compressor.ratio.setValueAtTime(6, ctx.currentTime);
+    compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+    compressor.release.setValueAtTime(0.15, ctx.currentTime);
+
+    const finalGain = ctx.createGain();
+    finalGain.gain.setValueAtTime(1.0, ctx.currentTime);
+
+    compressor.connect(finalGain);
+    finalGain.connect(ctx.destination);
+    this.beastOutput = { ctx, compressor, finalGain };
+    return compressor;
   }
 
   private playChimeSequence(frequencies: number[], durationsMs: number[], gainLevel = 0.16) {
@@ -108,15 +272,29 @@ class WebSoundManager {
   }
 
   playCorrect() {
-    this.playChimeSequence([523.25, 659.25, 783.99, 1046.5], [60, 60, 60, 220], 0.17);
+    this.playBufferSound(
+      'answer-correct',
+      () => this.playChimeSequence([523.25, 659.25, 783.99, 1046.5], [60, 60, 60, 220], 0.17),
+      1.0,
+      true
+    );
   }
 
   playIncorrect() {
-    this.playSweep(180, 110, 160, 0.16);
+    this.playBufferSound(
+      'answer-wrong',
+      () => this.playSweep(180, 110, 160, 0.16),
+      1.0,
+      true
+    );
   }
 
   playTileTap() {
     this.playSweep(760, 410, 35, 0.09);
+  }
+
+  playCardFlip() {
+    this.playBufferSound('card-flip', () => this.playTileTap(), 1.0);
   }
 
   playMatchPair() {
@@ -172,7 +350,7 @@ class WebSoundManager {
     this.playChimeSequence([523.25], [140], 0.12);
   }
 
-  private currentBeastSource: { oscs: OscillatorNode[]; gain: GainNode } | null = null;
+  private currentBeastSource: { oscs: OscillatorNode[]; gain: GainNode; stopTimer?: number } | null = null;
 
   playBeastSound(beastId: string, kind: 'tap' | 'idle') {
     if (!this.enabled) return;
@@ -182,10 +360,13 @@ class WebSoundManager {
     if (this.currentBeastSource) {
       try {
         const prev = this.currentBeastSource;
+        if (prev.stopTimer !== undefined) {
+          window.clearTimeout(prev.stopTimer);
+        }
         const now = ctx.currentTime;
         prev.gain.gain.setValueAtTime(prev.gain.gain.value, now);
         prev.gain.gain.linearRampToValueAtTime(0.001, now + 0.03);
-        window.setTimeout(() => {
+        prev.stopTimer = window.setTimeout(() => {
           prev.oscs.forEach((o) => {
             try { o.stop(); } catch {}
           });
@@ -196,10 +377,10 @@ class WebSoundManager {
 
     const now = ctx.currentTime;
     const masterGain = ctx.createGain();
-    const vol = kind === 'idle' ? 0.07 : 0.12;
+    const vol = (kind === 'idle' ? 0.07 : 0.12) * BEAST_VOLUME_BOOST;
     masterGain.gain.setValueAtTime(0.001, now);
-    masterGain.gain.linearRampToValueAtTime(vol, now + 0.015);
-    masterGain.connect(ctx.destination);
+    masterGain.gain.linearRampToValueAtTime(1.0, now + 0.015);
+    masterGain.connect(this.getBeastDestination(ctx));
     const oscs: OscillatorNode[] = [];
 
     const addTone = (freq: number, startSec: number, durSec: number, type: OscillatorType = 'triangle', gainFactor = 1.0) => {

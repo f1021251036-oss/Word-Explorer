@@ -10,6 +10,7 @@ import type {
   SkillAvailability,
 } from '../skills/skillController';
 import type { BeastSkillConfig } from '../skills/skillsConfig';
+import { getLocalizedSkillCopy, useT } from '../i18n/strings';
 
 interface QuizSkillBarProps {
   activeBeast: CompanionAnimal;
@@ -30,10 +31,12 @@ export function QuizSkillBar({
   onActivateSkill,
   statusMessage,
 }: QuizSkillBarProps) {
+  const { lang, t } = useT();
   const [infoSkill, setInfoSkill] = useState<BeastSkillConfig | null>(null);
+  const infoSkillCopy = infoSkill ? getLocalizedSkillCopy(infoSkill, lang) : null;
 
   return (
-    <section className="quiz-skill-bar" aria-label={`Skill Sahabat Hewan ${activeBeast.name}`}>
+    <section className="quiz-skill-bar" aria-label={t('skillBar.aria', { name: activeBeast.name })}>
       <div className="quiz-skill-bar-head">
         <div className="quiz-skill-beast-mini">
           <div className="quiz-skill-avatar-ring">
@@ -46,11 +49,11 @@ export function QuizSkillBar({
               mythic={activeBeast.isMythical}
               reducedMotion={reducedMotion}
               sizePx={38}
-              ariaLabel={`Avatar ${activeBeast.name}`}
+              ariaLabel={t('skillBar.avatarAria', { name: activeBeast.name })}
             />
           </div>
           <div className="quiz-skill-beast-meta">
-            <span className="quiz-skill-beast-kicker">SAHABAT AKTIF</span>
+            <span className="quiz-skill-beast-kicker">{t('skillBar.activeKicker')}</span>
             <strong className="quiz-skill-beast-name">{activeBeast.name}</strong>
           </div>
         </div>
@@ -58,9 +61,10 @@ export function QuizSkillBar({
 
       <div className="quiz-skill-buttons-row">
         {skills.map((skill) => {
+          const skillCopy = getLocalizedSkillCopy(skill, lang);
           const avail = availabilities[skill.id] ?? {
             allowed: false,
-            reason: 'Tidak tersedia',
+            reason: t('common.unknown'),
             remainingUses: 0,
             cooldownRemainingMs: 0,
             isArmed: false,
@@ -85,13 +89,13 @@ export function QuizSkillBar({
                   <SkillIcon iconKey={skill.iconKey} size={18} />
                 </span>
                 <span className="quiz-skill-btn-copy">
-                  <span className="quiz-skill-btn-name">{skill.nameId}</span>
+                  <span className="quiz-skill-btn-name">{skillCopy.name}</span>
                   <span className="quiz-skill-btn-sub">
                     {isArmed
-                      ? 'Siaga (Aktif)'
+                      ? t('skillBar.armedStatus')
                       : avail.allowed
-                      ? `Sisa: ${remainingLabel}`
-                      : avail.reason ?? 'Tidak tersedia'}
+                      ? t('skillBar.remainingStatus', { count: remainingLabel })
+                      : avail.reason ?? t('common.unknown')}
                   </span>
                 </span>
               </button>
@@ -99,7 +103,7 @@ export function QuizSkillBar({
               <button
                 type="button"
                 className="quiz-skill-info-btn"
-                aria-label={`Info skill ${skill.nameId}`}
+                aria-label={t('skillBar.infoAria', { name: skillCopy.name })}
                 aria-expanded={infoSkill?.id === skill.id}
                 onClick={() =>
                   setInfoSkill((prev) => (prev?.id === skill.id ? null : skill))
@@ -114,12 +118,12 @@ export function QuizSkillBar({
       </div>
 
       <AnimatePresence>
-        {infoSkill && (
+        {infoSkill && infoSkillCopy && (
           <m.div
             key={infoSkill.id}
             className="quiz-skill-info-popover"
             role="region"
-            aria-label={`Detail ${infoSkill.nameId}`}
+            aria-label={t('skillBar.detailAria', { name: infoSkillCopy.name })}
             data-lenis-prevent=""
             initial={{ opacity: 0, scale: 0.96, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -127,18 +131,18 @@ export function QuizSkillBar({
             transition={POPOVER_TRANSITION}
           >
             <div className="quiz-skill-info-top">
-              <strong>{infoSkill.nameId}</strong>
+              <strong>{infoSkillCopy.name}</strong>
               <button
                 type="button"
                 className="quiz-skill-info-close"
                 onClick={() => setInfoSkill(null)}
               >
-                Tutup
+                {t('common.close')}
               </button>
             </div>
-            <p className="quiz-skill-info-desc">{infoSkill.descriptionId}</p>
+            <p className="quiz-skill-info-desc">{infoSkillCopy.description}</p>
             <p className="quiz-skill-info-types">
-              <strong>Berlaku untuk:</strong> {infoSkill.typeNamesId}
+              <strong>{t('beasts.appliesTo')}</strong> {infoSkillCopy.typeNames}
             </p>
           </m.div>
         )}
@@ -151,7 +155,7 @@ export function QuizSkillBar({
           aria-live="polite"
           data-testid="skill_effect_banner"
         >
-          <strong>{activeEffect?.bannerTitle ?? 'Info Skill'}:</strong>{' '}
+          <strong>{activeEffect?.bannerTitle ?? t('skillBar.infoFallbackTitle')}:</strong>{' '}
           <span>{activeEffect?.bannerText ?? statusMessage}</span>
         </div>
       )}

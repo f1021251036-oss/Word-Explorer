@@ -5,6 +5,11 @@ import { SkillIcon } from './SkillIcons';
 import { BeastStageCanvas } from '../beasts3d/BeastStageCanvas';
 import type { CompanionAnimal } from '../data/models';
 import { BEAST_PROFILE_DESCRIPTION_ID, getSkillsForBeast } from '../skills/skillsConfig';
+import {
+  getLocalizedBeastProfileCopy,
+  getLocalizedSkillCopy,
+  useT,
+} from '../i18n/strings';
 
 interface BeastDetailDialogProps {
   companion: (CompanionAnimal & { isUnlocked: boolean }) | null;
@@ -23,6 +28,7 @@ export function BeastDetailDialog({
   onClose,
   onEquipCompanion,
 }: BeastDetailDialogProps) {
+  const { lang, t } = useT();
   const [motionOverride, setMotionOverride] = useState<'system' | 'active' | 'inactive'>(() => {
     try {
       return (window.localStorage.getItem('we_beast_motion_override_v1') as 'system' | 'active' | 'inactive') ?? 'system';
@@ -45,7 +51,11 @@ export function BeastDetailDialog({
   };
 
   const skills = getSkillsForBeast(companion.id);
-  const profileCopy = BEAST_PROFILE_DESCRIPTION_ID[companion.id];
+  const profileCopy = getLocalizedBeastProfileCopy(
+    companion.id,
+    BEAST_PROFILE_DESCRIPTION_ID[companion.id],
+    lang
+  );
 
   return (
     <AccessibleDialog
@@ -71,15 +81,18 @@ export function BeastDetailDialog({
               equipBurstKey={equipBurstKey}
               ariaLabel={
                 companion.isUnlocked
-                  ? `Model 3D interaktif ${companion.name}. Geser mendatar untuk memutar atau tekan Enter untuk reaksi.`
-                  : `Siluet terkunci ${companion.name}. Buka dengan streak ${companion.requiredStreak} hari.`
+                  ? t('beasts.detailStageAriaUnlocked', { name: companion.name })
+                  : t('beasts.detailStageAriaLocked', {
+                      name: companion.name,
+                      days: companion.requiredStreak,
+                    })
               }
             />
           </div>
           <p className="beast-detail-hint">
             {companion.isUnlocked
-              ? 'Geser kanan/kiri untuk memutar figur, atau ketuk untuk reaksi.'
-              : `Terkunci — Capai streak ${companion.requiredStreak} hari untuk membuka figur dan skill.`}
+              ? t('beasts.detailHintUnlocked')
+              : t('beasts.detailHintLocked', { days: companion.requiredStreak })}
           </p>
 
           <div
@@ -95,7 +108,7 @@ export function BeastDetailDialog({
             }}
           >
             <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink)' }}>
-              Gerakan hidup:
+              {t('beasts.liveMotionLabel')}
             </span>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
@@ -104,7 +117,7 @@ export function BeastDetailDialog({
                 style={{ padding: '3px 10px', fontSize: '0.7rem', minHeight: '32px' }}
                 onClick={() => handleMotionChange(true)}
               >
-                Aktif
+                {t('common.active')}
               </button>
               <button
                 type="button"
@@ -112,7 +125,7 @@ export function BeastDetailDialog({
                 style={{ padding: '3px 10px', fontSize: '0.7rem', minHeight: '32px' }}
                 onClick={() => handleMotionChange(false)}
               >
-                Nonaktif
+                {t('common.inactive')}
               </button>
             </div>
           </div>
@@ -124,7 +137,7 @@ export function BeastDetailDialog({
               {companion.species} • {companion.trait}
             </span>
             {companion.isMythical && (
-              <span className="beast-mythic-inline-badge">Mitologis</span>
+              <span className="beast-mythic-inline-badge">{t('beasts.mythicBadge')}</span>
             )}
           </div>
 
@@ -132,10 +145,10 @@ export function BeastDetailDialog({
           {profileCopy && (
             <div className="beast-detail-id-box">
               <p>
-                <strong>Karakter:</strong> {profileCopy.bioId}
+                <strong>{t('beasts.characterLabel')}</strong> {profileCopy.bio}
               </p>
               <p>
-                <strong>Aksesori Penjelajah:</strong> {profileCopy.accessoriesId}
+                <strong>{t('beasts.accessoriesLabel')}</strong> {profileCopy.accessories}
               </p>
             </div>
           )}
@@ -143,28 +156,33 @@ export function BeastDetailDialog({
 
         <div className={`beast-detail-skills ${!companion.isUnlocked ? 'is-locked' : ''}`}>
           <h3 className="beast-detail-skills-heading">
-            2 Kemampuan (Skill) Kuis {!companion.isUnlocked ? '— Terkunci' : ''}
+            {t('beasts.skillsHeading')} {!companion.isUnlocked ? `— ${t('common.locked')}` : ''}
           </h3>
           <div className="beast-skills-list">
-            {skills.map((skill) => (
-              <div key={skill.id} className="beast-skill-item">
-                <div className="beast-skill-icon-box">
-                  <SkillIcon iconKey={skill.iconKey} size={20} />
-                </div>
-                <div className="beast-skill-copy">
-                  <div className="beast-skill-title-row">
-                    <strong>{skill.nameId}</strong>
-                    <span className="beast-skill-uses-tag">
-                      {skill.usesPerLevel < 0 ? 'Tak terbatas' : `${skill.usesPerLevel}x / level`}
-                    </span>
+            {skills.map((skill) => {
+              const skillCopy = getLocalizedSkillCopy(skill, lang);
+              return (
+                <div key={skill.id} className="beast-skill-item">
+                  <div className="beast-skill-icon-box">
+                    <SkillIcon iconKey={skill.iconKey} size={20} />
                   </div>
-                  <p className="beast-skill-desc">{skill.descriptionId}</p>
-                  <p className="beast-skill-types">
-                    <strong>Berlaku untuk:</strong> {skill.typeNamesId}
-                  </p>
+                  <div className="beast-skill-copy">
+                    <div className="beast-skill-title-row">
+                      <strong>{skillCopy.name}</strong>
+                      <span className="beast-skill-uses-tag">
+                        {skill.usesPerLevel < 0
+                          ? t('beasts.unlimited')
+                          : `${skill.usesPerLevel}x ${t('beasts.perLevelSuffix')}`}
+                      </span>
+                    </div>
+                    <p className="beast-skill-desc">{skillCopy.description}</p>
+                    <p className="beast-skill-types">
+                      <strong>{t('beasts.appliesTo')}</strong> {skillCopy.typeNames}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -179,16 +197,16 @@ export function BeastDetailDialog({
               {isEquipped ? (
                 <>
                   <CheckmarkIcon size={18} />
-                  <span>Sedang Aktif</span>
+                  <span>{t('beasts.currentlyActive')}</span>
                 </>
               ) : (
-                <span>Pilih &amp; Aktifkan</span>
+                <span>{t('beasts.chooseAndEquip')}</span>
               )}
             </button>
           ) : (
             <div className="beast-locked-pill" style={{ width: '100%' }}>
               <LockIcon size={16} />
-              <span>Streak {companion.requiredStreak} hari untuk membuka</span>
+              <span>{t('beasts.unlockRequirement', { days: companion.requiredStreak })}</span>
             </div>
           )}
         </div>

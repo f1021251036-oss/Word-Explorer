@@ -2,6 +2,11 @@ import { DAILY_LEVEL_LIMIT, type ExplorationRegion, type LevelInfo } from '../da
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import { CloseIcon, LockIcon, PlayIcon, StarIcon } from '../components/ExpeditionIcons';
 import { IsometricWorldMap } from '../components/IsometricWorldMap';
+import {
+  getLocalizedRegionCopy,
+  getLocalizedSeasonConfig,
+  useT,
+} from '../i18n/strings';
 import { SEASON_THEME_CONFIGS, type SeasonThemeConfig } from '../utils/seasonTheme';
 
 interface MapScreenProps {
@@ -45,6 +50,8 @@ export function MapScreen({
   onReplayGuide,
   onDismissNextStepChip,
 }: MapScreenProps) {
+  const { t, lang } = useT();
+  const localizedSeasonTheme = getLocalizedSeasonConfig(seasonTheme, lang);
   const completedCount = levels.filter((lvl) => lvl.status === 'COMPLETED').length;
   const totalStars = levels.reduce((acc, lvl) => acc + lvl.stars, 0);
   const availableLevels = levels.filter((lvl) => lvl.status === 'AVAILABLE');
@@ -59,7 +66,7 @@ export function MapScreen({
   return (
     <section
       className={`map-page map-page--season-${seasonTheme.id}`}
-      aria-label="Peta Petualangan Word Explorer"
+      aria-label={t('map.sectionAria')}
     >
       <IsometricWorldMap
         levels={levels}
@@ -116,10 +123,10 @@ export function MapScreen({
       <div
         className={`map-season-pill ${seasonTheme.isFestive ? 'is-festive' : ''}`}
         data-testid="seasonal_map_badge"
-        title={seasonTheme.mapBannerSubtitle}
+        title={localizedSeasonTheme.mapBannerSubtitle}
       >
         <span aria-hidden="true">{seasonTheme.emoji}</span>
-        <span>{seasonTheme.mapBannerTitle}</span>
+        <span>{localizedSeasonTheme.mapBannerTitle}</span>
       </div>
 
       {/* Daily Limit Persistent Banner */}
@@ -127,9 +134,9 @@ export function MapScreen({
         <div className="map-floating-banner map-floating-banner--limit" role="status">
           <LockIcon size={18} style={{ flexShrink: 0 }} />
           <div style={{ fontSize: '0.8rem' }}>
-            <strong>Batas Hari Ini: 3/3 Level Selesai!</strong>
+            <strong>{t('map.dailyLimitBannerTitle')}</strong>
             <div style={{ color: 'var(--color-text-muted-on-paper)' }}>
-              Kembalilah besok untuk level baru, atau latihan ulang level yang sudah selesai.
+              {t('map.dailyLimitBannerSub')}
             </div>
           </div>
         </div>
@@ -165,12 +172,12 @@ export function MapScreen({
                 <PlayIcon size={14} />
               </span>
               <span>
-                Mulai di sini: Ketuk untuk buka Level {firstPlayableLevel.id}
+                {t('map.nextStepPrefix', { id: firstPlayableLevel.id })}
               </span>
             </button>
             <button
               type="button"
-              aria-label="Tutup petunjuk awal"
+              aria-label={t('map.dismissNextStepAria')}
               data-testid="dismiss_next_step_chip"
               onClick={onDismissNextStepChip}
               style={{
@@ -201,7 +208,7 @@ export function MapScreen({
         <div data-testid="first_time_guide_card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span className="pill-badge pill-badge--active">
-              PANDUAN {guideStep + 1} / 3
+              {t('map.guideBadge', { step: guideStep + 1 })}
             </span>
             <button
               type="button"
@@ -217,7 +224,7 @@ export function MapScreen({
                 cursor: 'pointer',
               }}
             >
-              Lewati
+              {t('map.guideSkip')}
             </button>
           </div>
 
@@ -230,18 +237,16 @@ export function MapScreen({
               color: 'var(--color-text-on-paper)',
             }}
           >
-            {guideStep === 0 && 'Langkah 1: Mulai Misi Pertamamu'}
-            {guideStep === 1 && 'Langkah 2: Jelajahi Peta & Legenda'}
-            {guideStep === 2 && 'Langkah 3: Camp, Lexicon, Lore & Beasts'}
+            {guideStep === 0 && t('map.guideStep0Title')}
+            {guideStep === 1 && t('map.guideStep1Title')}
+            {guideStep === 2 && t('map.guideStep2Title')}
           </h2>
 
           <p style={{ margin: 0, color: 'var(--color-text-muted-on-paper)', fontSize: '0.94rem' }}>
             {guideStep === 0 &&
-              `Klik angka level emas di peta untuk membuka Level ${firstPlayableLevel?.id ?? '1-1'}. Kamu bisa menyelesaikan hingga 3 level baru setiap hari.`}
-            {guideStep === 1 &&
-              'Pilih wilayah di bilah atas, geser peta dengan mouse/sentuhan atau tombol panah keyboard, perbesar lewat scroll wheel atau tombol +/-, dan cek Legenda di kiri bawah.'}
-            {guideStep === 2 &&
-              'Gunakan menu navigasi untuk memantau target harian di Camp, melatih pelafalan di Lexicon, membaca Lore, dan membuka Beasts lewat streak harian.'}
+              t('map.guideStep0Body', { id: firstPlayableLevel?.id ?? '1-1' })}
+            {guideStep === 1 && t('map.guideStep1Body')}
+            {guideStep === 2 && t('map.guideStep2Body')}
           </p>
 
           <div style={{ display: 'flex', justifyContent: 'center', gap: '6px' }}>
@@ -265,7 +270,7 @@ export function MapScreen({
               data-testid="guide_next_button"
               onClick={onAdvanceGuide}
             >
-              Lanjut ({guideStep + 1}/3)
+              {t('map.guideNextBtn', { step: guideStep + 1 })}
             </button>
           ) : (
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -275,7 +280,7 @@ export function MapScreen({
                 data-testid="guide_close_button"
                 onClick={() => onCompleteGuide(false)}
               >
-                Nanti
+                {t('map.guideLaterBtn')}
               </button>
               <button
                 type="button"
@@ -284,7 +289,7 @@ export function MapScreen({
                 data-testid="guide_start_level_button"
                 onClick={() => onCompleteGuide(true)}
               >
-                Mulai Level {firstPlayableLevel?.id ?? '1-1'}!
+                {t('map.guideStartLevelBtn', { id: firstPlayableLevel?.id ?? '1-1' })}
               </button>
             </div>
           )}
@@ -314,7 +319,7 @@ export function MapScreen({
               </span>
               <button
                 type="button"
-                aria-label="Tutup detail level"
+                aria-label={t('map.closeLevelSheetAria')}
                 data-testid="close_level_sheet"
                 onClick={() => onSelectLevel(null)}
                 style={{
@@ -361,14 +366,14 @@ export function MapScreen({
               </div>
               <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--color-text-muted-on-paper)' }}>
                 {selectedLevel.stars > 0
-                  ? `${selectedLevel.stars}/3 Bintang Diperoleh`
-                  : 'Belum diselesaikan'}
+                  ? t('map.starsEarned', { stars: selectedLevel.stars })
+                  : t('map.notCompletedYet')}
               </span>
             </div>
 
             <div>
               <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: '8px' }}>
-                Target Kosakata:
+                {t('map.targetVocabLabel')}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                 {selectedLevel.targetWords.map((word) => (
@@ -402,15 +407,25 @@ export function MapScreen({
               }}
             >
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>Soal</div>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>10 Soal</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>
+                  {t('map.statQuestionsLabel')}
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                  {t('map.statQuestionsValue')}
+                </div>
               </div>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>Remedial</div>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Adaptif</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>
+                  {t('map.statRemedialLabel')}
+                </div>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                  {t('map.statRemedialValue')}
+                </div>
               </div>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>Maks Bintang</div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>
+                  {t('map.statMaxStarsLabel')}
+                </div>
                 <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>⭐⭐⭐</div>
               </div>
             </div>
@@ -426,7 +441,8 @@ export function MapScreen({
                   fontSize: '0.86rem',
                 }}
               >
-                <strong>Batas Harian Tercapai (3/3).</strong> Kembalilah besok untuk membuka level baru!
+                <strong>{t('map.levelDailyLimitWarningTitle')}</strong>{' '}
+                {t('map.levelDailyLimitWarningBody')}
               </div>
             )}
 
@@ -441,10 +457,10 @@ export function MapScreen({
               {isLockedByDailyLimit ? <LockIcon size={18} /> : <PlayIcon size={18} />}
               <span>
                 {isLockedByDailyLimit
-                  ? 'Batas Harian Tercapai (3/3 Selesai)'
+                  ? t('map.startQuizLocked')
                   : isSelectedCompleted
-                    ? 'Latihan Ulang Level (Review)'
-                    : 'Mulai Kuis Petualangan'}
+                    ? t('map.startQuizReview')
+                    : t('map.startQuizPlay')}
               </span>
             </button>
           </div>
@@ -461,6 +477,7 @@ export function MapScreen({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {(() => {
               const unlocked = isRegionUnlocked(selectedRegion.stageNumber);
+              const regionCopy = getLocalizedRegionCopy(selectedRegion, lang);
               const stageLevels = levels.filter(
                 (lvl) => lvl.stageNumber === selectedRegion.stageNumber
               );
@@ -483,11 +500,15 @@ export function MapScreen({
                             : 'pill-badge--active'
                       }`}
                     >
-                      {!unlocked ? 'TERKUNCI' : regionCompleted === 10 ? 'SELESAI' : 'AKTIF'}
+                      {!unlocked
+                        ? t('map.regionStatusLocked')
+                        : regionCompleted === 10
+                          ? t('map.regionStatusDone')
+                          : t('map.regionStatusActive')}
                     </span>
                     <button
                       type="button"
-                      aria-label="Tutup detail wilayah"
+                      aria-label={t('map.closeRegionSheetAria')}
                       data-testid="close_region_sheet"
                       onClick={() => onSelectRegion(null)}
                       style={{
@@ -515,11 +536,11 @@ export function MapScreen({
                       {selectedRegion.iconEmoji} {selectedRegion.name}
                     </h2>
                     <div style={{ color: 'var(--color-text-muted-on-paper)', fontWeight: 600 }}>
-                      {selectedRegion.subtitle}
+                      {regionCopy.subtitle}
                     </div>
                   </div>
 
-                  <p style={{ margin: 0, fontSize: '0.94rem' }}>{selectedRegion.description}</p>
+                  <p style={{ margin: 0, fontSize: '0.94rem' }}>{regionCopy.description}</p>
 
                   <div
                     style={{
@@ -534,22 +555,28 @@ export function MapScreen({
                     }}
                   >
                     <div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>Level</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>
+                        {t('map.regionLevelLabel')}
+                      </div>
                       <div style={{ fontWeight: 800 }}>{regionCompleted} / 10</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>Bintang</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>
+                        {t('map.regionStarsLabel')}
+                      </div>
                       <div style={{ fontWeight: 800 }}>⭐ {regionStars} / 30</div>
                     </div>
                     <div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>Status</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted-on-paper)' }}>
+                        {t('map.regionStatusLabel')}
+                      </div>
                       <div
                         style={{
                           fontWeight: 800,
                           color: unlocked ? 'var(--color-success-strong)' : 'var(--color-error-text)',
                         }}
                       >
-                        {unlocked ? 'Terbuka' : 'Terkunci'}
+                        {unlocked ? t('common.unlocked') : t('common.locked')}
                       </div>
                     </div>
                   </div>
@@ -564,7 +591,7 @@ export function MapScreen({
                         onSelectLevel(firstAvailableInRegion);
                       }}
                     >
-                      Masuk Wilayah {selectedRegion.shortName}
+                      {t('map.enterRegionBtn', { name: selectedRegion.shortName })}
                     </button>
                   )}
                 </>

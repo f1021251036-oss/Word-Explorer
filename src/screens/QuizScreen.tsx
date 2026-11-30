@@ -30,11 +30,17 @@ import { PreLevelSkillSheet } from '../components/PreLevelSkillSheet';
 import { QuizSkillBar } from '../components/QuizSkillBar';
 import { ParchmentDossierCard, TactileSignpostButton } from '../components/SignatureWidgets';
 import type { CompanionAnimal, QuestionType, QuizUiState } from '../data/models';
-import type {
-  ActiveQuestionSkillEffect,
-  SkillAvailability,
+import {
+  findVocabForQuestion,
+  type ActiveQuestionSkillEffect,
+  type SkillAvailability,
 } from '../skills/skillController';
 import type { BeastSkillConfig } from '../skills/skillsConfig';
+import {
+  getLocalizedQuestionTypeBadge,
+  localizeQuestionForUi,
+  useT,
+} from '../i18n/strings';
 
 interface QuizScreenProps {
   state: QuizUiState;
@@ -58,11 +64,15 @@ interface QuizScreenProps {
   scrambledSlots: string[];
   availableLetters: Array<{ id: number; char: string }>;
   onPickScrambledLetter: (id: number, char: string) => void;
+  onPlaceScrambledLetterAt: (id: number, char: string, slotIndex: number) => void;
+  onSwapScrambledSlots: (fromIndex: number, toIndex: number) => void;
   onRemoveScrambledLetter: (slotIndex: number) => void;
   onResetScrambledLetters: () => void;
   sentenceBuilderSlots: string[];
   availableSentenceChips: Array<{ id: number; token: string }>;
   onPickSentenceChip: (id: number, token: string) => void;
+  onInsertSentenceChipAt: (id: number, token: string, targetIndex: number) => void;
+  onReorderSentenceSlot: (fromIndex: number, toIndex: number) => void;
   onRemoveSentenceChip: (slotIndex: number) => void;
   onResetSentenceBuilder: () => void;
   categoryBucketAssignments: Record<string, string>;
@@ -137,6 +147,7 @@ function renderTypeBadgeIcon(type: QuestionType) {
 }
 
 export function QuizScreen(props: QuizScreenProps) {
+  const { lang, t } = useT();
   const { state } = props;
 
   if (!state.isQuizFinished && props.preLevelSkill && state.questions.length > 0) {
@@ -144,6 +155,7 @@ export function QuizScreen(props: QuizScreenProps) {
       <PreLevelSkillSheet
         skill={props.preLevelSkill}
         questions={state.questions}
+        reducedMotion={props.reducedMotion}
         onSpeak={props.onSpeak}
         onFinish={props.onDismissPreLevelSkill}
       />
@@ -153,6 +165,7 @@ export function QuizScreen(props: QuizScreenProps) {
   if (!state.isQuizFinished) {
     const currentQ = state.questions[state.currentQuestionIndex];
     if (!currentQ) return null;
+    const localizedQ = localizeQuestionForUi(currentQ, findVocabForQuestion(currentQ), lang);
     const totalQuestions = state.questions.length;
     const pct = Math.round(((state.currentQuestionIndex + 1) / Math.max(1, totalQuestions)) * 100);
     const progressRatio =
@@ -171,7 +184,7 @@ export function QuizScreen(props: QuizScreenProps) {
           return props.typedAnswer.trim().length > 0;
         case 'WORD_UNSCRAMBLE':
         case 'SCRAMBLED_LETTERS':
-          return props.scrambledSlots.length > 0;
+          return props.scrambledSlots.some((ch) => ch.length > 0);
         case 'SENTENCE_BUILDER':
           return props.sentenceBuilderSlots.length > 0;
         case 'CATEGORY_SORT': {
@@ -205,7 +218,7 @@ export function QuizScreen(props: QuizScreenProps) {
               <button
                 type="button"
                 className="icon-btn quiz-icon-btn"
-                aria-label="Keluar dari kuis ke peta"
+                aria-label={t('quiz.exitAria')}
                 onClick={props.onExit}
                 data-testid="exit_quiz_button"
               >
@@ -214,7 +227,9 @@ export function QuizScreen(props: QuizScreenProps) {
               <button
                 type="button"
                 className="icon-btn quiz-icon-btn"
-                aria-label={props.isSoundEnabled ? 'Matikan efek suara' : 'Aktifkan efek suara'}
+                aria-label={
+                  props.isSoundEnabled ? t('quiz.soundMuteAria') : t('quiz.soundEnableAria')
+                }
                 onClick={props.onToggleSound}
                 data-testid="quiz_sound_toggle_button"
               >
@@ -223,19 +238,30 @@ export function QuizScreen(props: QuizScreenProps) {
             </div>
 
             <span className="quiz-stage-seal">
-              WILAYAH {state.stage}-{state.level}
+              {t('quiz.stageSeal', { stage: state.stage, level: state.level })}
             </span>
 
-            <span className="quiz-score-seal">SKOR: {state.firstAttemptScore}/10</span>
+            <span className="quiz-score-seal">
+              {t('quiz.scoreSeal', { score: state.firstAttemptScore })}
+            </span>
           </header>
 
           {/* Expedition Waypoint Track */}
-          <div className="waypoint-track" aria-label={`Pertanyaan ${state.currentQuestionIndex + 1} dari ${totalQuestions}`}>
+          <div
+            className="waypoint-track"
+            aria-label={t('quiz.trackAria', {
+              current: state.currentQuestionIndex + 1,
+              total: totalQuestions,
+            })}
+          >
             <div className="waypoint-track-labels">
               <span>
-                LOG POS SURVEYOR {state.currentQuestionIndex + 1} / {totalQuestions}
+                {t('quiz.trackLabel', {
+                  current: state.currentQuestionIndex + 1,
+                  total: totalQuestions,
+                })}
               </span>
-              <span>{pct}% SELESAI</span>
+              <span>{t('quiz.trackPct', { pct })}</span>
             </div>
             <div className="waypoint-track-bar">
               <div className="waypoint-track-dash" aria-hidden="true" />
@@ -268,7 +294,9 @@ export function QuizScreen(props: QuizScreenProps) {
             <div className="quiz-prompt-top">
               <span className="quiz-type-badge">
                 {renderTypeBadgeIcon(currentQ.type)}
-                <span>{QUESTION_TYPE_LABEL[currentQ.type]}</span>
+                <span>
+                  {getLocalizedQuestionTypeBadge(currentQ.type, QUESTION_TYPE_LABEL, lang)}
+                </span>
               </span>
               <button
                 type="button"
@@ -277,12 +305,12 @@ export function QuizScreen(props: QuizScreenProps) {
                 data-testid="pronunciation_speaker_button"
               >
                 <SoundIcon size={14} enabled />
-                <span>DENGAR</span>
+                <span>{t('quiz.listenBtn')}</span>
               </button>
             </div>
 
-            <h1 className="quiz-prompt-heading">{currentQ.prompt}</h1>
-            {currentQ.subText && <p className="quiz-prompt-sub">{currentQ.subText}</p>}
+            <h1 className="quiz-prompt-heading">{localizedQ.prompt}</h1>
+            {localizedQ.subText && <p className="quiz-prompt-sub">{localizedQ.subText}</p>}
           </ParchmentDossierCard>
 
           {/* Active Beast Skill Bar */}
@@ -299,7 +327,7 @@ export function QuizScreen(props: QuizScreenProps) {
           {/* CLUE_BOOST Existing Hint Box */}
           {props.activeSkillEffect?.mechanic === 'CLUE_BOOST' &&
             props.activeSkillEffect.clueBoostLines && (
-              <div className="clue-box" role="region" aria-label="Petunjuk Omni Lexicon">
+              <div className="clue-box" role="region" aria-label={t('quiz.clueBoxAria')}>
                 {props.activeSkillEffect.clueBoostLines.map((line, i) => (
                   <p key={i} style={i > 0 ? { marginTop: '6px' } : undefined}>
                     {line}
@@ -310,8 +338,13 @@ export function QuizScreen(props: QuizScreenProps) {
 
           {/* SECOND_CHANCE Retry Prompt (does not touch scoring or feedback flow) */}
           {props.secondChanceMessage && !state.isAnswerChecked && (
-            <div className="quiz-second-chance-banner" role="status" aria-live="polite" data-testid="second_chance_banner">
-              <strong>Kesempatan Kedua!</strong> {props.secondChanceMessage}
+            <div
+              className="quiz-second-chance-banner"
+              role="status"
+              aria-live="polite"
+              data-testid="second_chance_banner"
+            >
+              <strong>{t('quiz.secondChanceStrong')}</strong> {props.secondChanceMessage}
             </div>
           )}
 
@@ -322,7 +355,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'DRAG_AND_MATCH':
                   return (
                     <DragAndMatchRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       matchingSelectedEnglish={props.matchingSelectedEnglish}
                       matchingAnswers={props.matchingAnswers}
                       isAnswerChecked={state.isAnswerChecked}
@@ -337,7 +370,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'FILL_BLANK':
                   return (
                     <InteractiveFillBlankRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       typedAnswer={props.typedAnswer}
                       clueStep={props.clueStep}
                       isAnswerChecked={state.isAnswerChecked}
@@ -361,9 +394,12 @@ export function QuizScreen(props: QuizScreenProps) {
                       slots={props.scrambledSlots}
                       availableLetters={props.availableLetters}
                       isAnswerChecked={state.isAnswerChecked}
+                      reducedMotion={props.reducedMotion}
                       skillEffect={props.activeSkillEffect}
                       lockedFirstSlot={lockedFirstSlot}
                       onPickLetter={props.onPickScrambledLetter}
+                      onPlaceLetterAt={props.onPlaceScrambledLetterAt}
+                      onSwapSlots={props.onSwapScrambledSlots}
                       onRemoveSlot={props.onRemoveScrambledLetter}
                       onReset={props.onResetScrambledLetters}
                     />
@@ -374,8 +410,11 @@ export function QuizScreen(props: QuizScreenProps) {
                       slots={props.sentenceBuilderSlots}
                       availableChips={props.availableSentenceChips}
                       isAnswerChecked={state.isAnswerChecked}
+                      reducedMotion={props.reducedMotion}
                       skillEffect={props.activeSkillEffect}
                       onPickChip={props.onPickSentenceChip}
+                      onInsertChipAt={props.onInsertSentenceChipAt}
+                      onReorderSlot={props.onReorderSentenceSlot}
                       onRemoveSlot={props.onRemoveSentenceChip}
                       onReset={props.onResetSentenceBuilder}
                     />
@@ -383,7 +422,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'LISTEN_AND_TYPE':
                   return (
                     <ListenAndTypeRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       typedAnswer={props.typedAnswer}
                       clueStep={props.clueStep}
                       isAnswerChecked={state.isAnswerChecked}
@@ -403,7 +442,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'PICTURE_TAP':
                   return (
                     <PictureTapRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
@@ -414,10 +453,11 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'CATEGORY_SORT':
                   return (
                     <CategorySortRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       assignments={props.categoryBucketAssignments}
                       selectedWord={props.selectedCategoryWord}
                       isAnswerChecked={state.isAnswerChecked}
+                      reducedMotion={props.reducedMotion}
                       skillEffect={props.activeSkillEffect}
                       onSelectWord={props.onSelectCategoryWord}
                       onAssignWord={props.onAssignCategoryWord}
@@ -427,10 +467,11 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'MEMORY_FLIP':
                   return (
                     <MemoryFlipRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       flippedIndices={props.memoryFlippedIndices}
                       matchedCards={props.memoryMatchedCards}
                       isAnswerChecked={state.isAnswerChecked}
+                      reducedMotion={props.reducedMotion}
                       skillEffect={props.activeSkillEffect}
                       onFlipCard={props.onFlipMemoryCard}
                     />
@@ -438,7 +479,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'TRUE_OR_FALSE':
                   return (
                     <TrueFalseRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       selectedTrueFalse={props.selectedTrueFalse}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
@@ -449,7 +490,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'WORD_HUNT':
                   return (
                     <WordHuntRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       selectedCoords={props.selectedGridCoords}
                       isAnswerChecked={state.isAnswerChecked}
                       skillEffect={props.activeSkillEffect}
@@ -460,7 +501,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 case 'IMAGE_VOCABULARY':
                   return (
                     <ImageVocabularyRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
@@ -471,7 +512,7 @@ export function QuizScreen(props: QuizScreenProps) {
                 default:
                   return (
                     <SentenceCompletionRenderer
-                      question={currentQ}
+                      question={localizedQ}
                       selectedOption={state.selectedOption}
                       isAnswerChecked={state.isAnswerChecked}
                       isAnswerCorrect={state.isAnswerCorrect}
@@ -522,14 +563,14 @@ export function QuizScreen(props: QuizScreenProps) {
                   )}
                   <strong>
                     {state.isAnswerCorrect
-                      ? 'Langkah Tepat Terverifikasi!'
-                      : 'Analisis Jalur Kurang Tepat!'}
+                      ? t('quiz.feedbackCorrectHead')
+                      : t('quiz.feedbackWrongHead')}
                   </strong>
                 </div>
                 <p className="quiz-feedback-body">
                   {state.isAnswerCorrect
-                    ? currentQ.explanation
-                    : currentQ.failureFeedback ?? currentQ.explanation}
+                    ? localizedQ.explanation
+                    : localizedQ.failureFeedback ?? localizedQ.explanation}
                 </p>
               </m.div>
             )}
@@ -539,7 +580,7 @@ export function QuizScreen(props: QuizScreenProps) {
           <div className="quiz-action-footer">
             {!state.isAnswerChecked ? (
               <TactileSignpostButton
-                label="PERIKSA JAWABAN"
+                label={t('quiz.checkBtn')}
                 onClick={props.onCheckAnswer}
                 disabled={!canCheck}
                 testTag="quiz_check_button"
@@ -548,8 +589,8 @@ export function QuizScreen(props: QuizScreenProps) {
               <TactileSignpostButton
                 label={
                   state.currentQuestionIndex < totalQuestions - 1
-                    ? 'PERTANYAAN BERIKUTNYA'
-                    : 'SELESAIKAN MISI WILAYAH'
+                    ? t('quiz.nextBtn')
+                    : t('quiz.finishBtn')
                 }
                 onClick={props.onNextQuestion}
                 testTag="quiz_next_button"
@@ -567,6 +608,11 @@ export function QuizScreen(props: QuizScreenProps) {
   if (state.isRemedialMode && !state.isLevelCompleted) {
     const task = state.remedialTasks[state.currentRemedialIndex];
     if (!task) return null;
+    const localizedTaskQ = localizeQuestionForUi(
+      task.question,
+      findVocabForQuestion(task.question),
+      lang
+    );
 
     return (
       <div className="quiz-page">
@@ -575,15 +621,20 @@ export function QuizScreen(props: QuizScreenProps) {
             <button
               type="button"
               className="icon-btn quiz-icon-btn"
-              aria-label="Keluar dari remedial ke peta"
+              aria-label={t('quiz.remedialExitAria')}
               onClick={props.onExit}
             >
               <ExitIcon size={20} />
             </button>
             <span className="quiz-stage-seal">
-              PEMBETULAN {state.currentRemedialIndex + 1}/{state.initialRemedialCount}
+              {t('quiz.remedialHeader', {
+                current: state.currentRemedialIndex + 1,
+                total: state.initialRemedialCount,
+              })}
             </span>
-            <span className="quiz-score-seal">SKOR AWAL: {state.firstAttemptScore}/10</span>
+            <span className="quiz-score-seal">
+              {t('quiz.remedialInitialScore', { score: state.firstAttemptScore })}
+            </span>
           </header>
 
           <ParchmentDossierCard>
@@ -592,19 +643,21 @@ export function QuizScreen(props: QuizScreenProps) {
                 <CompassIcon size={22} />
               </span>
               <div>
-                <h1 className="dossier-card-heading">MISI PEMBETULAN JALUR</h1>
+                <h1 className="dossier-card-heading">{t('quiz.remedialTitle')}</h1>
                 <p className="dossier-subtext">
-                  Kuasai kata kunci untuk membuka kembali jalur peta (
-                  {state.currentRemedialIndex + 1}/{state.initialRemedialCount})
+                  {t('quiz.remedialSub', {
+                    current: state.currentRemedialIndex + 1,
+                    total: state.initialRemedialCount,
+                  })}
                 </p>
               </div>
             </div>
           </ParchmentDossierCard>
 
           <ParchmentDossierCard>
-            <h2 className="quiz-prompt-heading">{task.question.prompt}</h2>
-            {task.question.subText && (
-              <p className="quiz-prompt-sub">{task.question.subText}</p>
+            <h2 className="quiz-prompt-heading">{localizedTaskQ.prompt}</h2>
+            {localizedTaskQ.subText && (
+              <p className="quiz-prompt-sub">{localizedTaskQ.subText}</p>
             )}
           </ParchmentDossierCard>
 
@@ -659,20 +712,20 @@ export function QuizScreen(props: QuizScreenProps) {
           <div className="quiz-action-footer">
             {!state.isRemedialChecked ? (
               <TactileSignpostButton
-                label="PERIKSA JAWABAN REMEDIAL"
+                label={t('quiz.remedialCheckBtn')}
                 onClick={props.onCheckRemedialAnswer}
                 disabled={state.remedialSelectedOption === null}
                 testTag="remedial_check_button"
               />
             ) : state.isRemedialCorrect ? (
               <TactileSignpostButton
-                label="LANJUT KE MATERI BERIKUTNYA"
+                label={t('quiz.remedialNextBtn')}
                 onClick={props.onNextRemedialTask}
                 testTag="remedial_next_button"
               />
             ) : (
               <TactileSignpostButton
-                label="COBA LAGI"
+                label={t('quiz.remedialRetryBtn')}
                 variant="terracotta"
                 onClick={props.onRetryRemedialTask}
                 testTag="remedial_retry_button"
@@ -694,14 +747,20 @@ export function QuizScreen(props: QuizScreenProps) {
           <div className="celebration-seal">
             <StarIcon size={40} />
           </div>
-          <span className="celebration-kicker">SERTIFIKAT WILAYAH</span>
-          <h1 className="celebration-title">Wilayah Berhasil Dikuasai!</h1>
+          <span className="celebration-kicker">{t('quiz.celebrationKicker')}</span>
+          <h1 className="celebration-title">{t('quiz.celebrationTitle')}</h1>
           <p className="celebration-body">
-            Misi Stage {state.stage}-{state.level} (Skor Pertama: {state.firstAttemptScore}/10)
-            berhasil disurvei dan dicatat dalam jurnal kanonikal.
+            {t('quiz.celebrationBody', {
+              stage: state.stage,
+              level: state.level,
+              score: state.firstAttemptScore,
+            })}
           </p>
 
-          <div className="celebration-stars-row" aria-label={`${state.starsAwarded} dari 3 bintang`}>
+          <div
+            className="celebration-stars-row"
+            aria-label={t('quiz.celebrationStarsAria', { stars: state.starsAwarded })}
+          >
             {[0, 1, 2].map((idx) => {
               const earned = idx < state.starsAwarded;
               return (
@@ -731,11 +790,11 @@ export function QuizScreen(props: QuizScreenProps) {
           </div>
 
           <p className="celebration-stars-label">
-            {state.starsAwarded} DARI 3 BINTANG DIPEROLEH
+            {t('quiz.celebrationStarsLabel', { stars: state.starsAwarded })}
           </p>
 
           <TactileSignpostButton
-            label="KEMBALI KE PETA"
+            label={t('quiz.celebrationBackBtn')}
             onClick={props.onExit}
             testTag="celebration_card_back_button"
           />

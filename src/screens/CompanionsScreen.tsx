@@ -8,6 +8,7 @@ import { BeastStageCanvas } from '../beasts3d/BeastStageCanvas';
 import { beastRendererManager } from '../beasts3d/rendererManager';
 import type { CompanionAnimal } from '../data/models';
 import { getSkillsForBeast } from '../skills/skillsConfig';
+import { getLocalizedSkillCopy, useT } from '../i18n/strings';
 
 interface CompanionsScreenProps {
   companions: Array<CompanionAnimal & { isUnlocked: boolean }>;
@@ -24,6 +25,7 @@ export function CompanionsScreen({
   reducedMotion = false,
   onEquipCompanion,
 }: CompanionsScreenProps) {
+  const { lang, t } = useT();
   const [detailBeastId, setDetailBeastId] = useState<string | null>(null);
   const [equipBurstByBeast, setEquipBurstByBeast] = useState<Record<string, number>>({});
   const [motionOverride, setMotionOverride] = useState<'system' | 'active' | 'inactive'>(() => {
@@ -76,21 +78,19 @@ export function CompanionsScreen({
     <div className="app-content-frame">
       <header className="section-header-row">
         <div>
-          <h1 className="section-title">Sahabat Hewan</h1>
-          <p className="section-subtitle">
-            Aktifkan hewan untuk menemanimu di peta petualangan dan membantu di kuis.
-          </p>
+          <h1 className="section-title">{t('beasts.title')}</h1>
+          <p className="section-subtitle">{t('beasts.subtitle')}</p>
         </div>
         <span
           className="streak-badge"
           style={{ minHeight: '40px', padding: '6px 12px', fontSize: '0.85rem' }}
         >
           <FlameIcon size={16} style={{ color: 'var(--accent-beasts)' }} />
-          <span>{currentStreak} Hari Streak</span>
+          <span>{t('beasts.streakPill', { count: currentStreak })}</span>
         </span>
       </header>
 
-      {/* Gerakan hidup toggle switch at top of page */}
+      {/* Live motion toggle switch at top of page */}
       <div
         style={{
           display: 'flex',
@@ -104,10 +104,11 @@ export function CompanionsScreen({
         }}
       >
         <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink)' }}>
-          Gerakan hidup: {!effectiveReducedMotion ? 'aktif' : 'nonaktif'}
+          {t('beasts.liveMotionLabel')}{' '}
+          {!effectiveReducedMotion ? t('beasts.liveMotionOn') : t('beasts.liveMotionOff')}
           {motionOverride === 'system' && (
             <span style={{ fontSize: '0.75rem', fontWeight: 400, opacity: 0.7, marginLeft: '6px' }}>
-              (mengikuti sistem)
+              {t('beasts.followSystem')}
             </span>
           )}
         </span>
@@ -118,7 +119,7 @@ export function CompanionsScreen({
             style={{ padding: '4px 10px', fontSize: '0.8rem', minHeight: '32px' }}
             onClick={() => handleMotionToggle(true)}
           >
-            Aktif
+            {t('common.active')}
           </button>
           <button
             type="button"
@@ -126,7 +127,7 @@ export function CompanionsScreen({
             style={{ padding: '4px 10px', fontSize: '0.8rem', minHeight: '32px' }}
             onClick={() => handleMotionToggle(false)}
           >
-            Nonaktif
+            {t('common.inactive')}
           </button>
         </div>
       </div>
@@ -142,7 +143,7 @@ export function CompanionsScreen({
               <button
                 type="button"
                 className="beast-card-inspect-btn"
-                aria-label={`Lihat figur 3D dan detail skill ${companion.name}`}
+                aria-label={t('beasts.inspectAria', { name: companion.name })}
                 onClick={() => setDetailBeastId(companion.id)}
                 data-testid={`inspect_companion_${companion.id}`}
               >
@@ -165,12 +166,12 @@ export function CompanionsScreen({
                     />
                   </div>
                   {!isUnlocked && (
-                    <div className="beast-lock-overlay-badge" aria-label="Terkunci">
+                    <div className="beast-lock-overlay-badge" aria-label={t('common.locked')}>
                       <LockIcon size={16} />
                     </div>
                   )}
                   {companion.isMythical && (
-                    <span className="beast-mythic-pill">Mitologis</span>
+                    <span className="beast-mythic-pill">{t('beasts.mythicBadge')}</span>
                   )}
                 </div>
               </button>
@@ -183,25 +184,28 @@ export function CompanionsScreen({
 
               {/* 2 Skills Summary */}
               <div className={`beast-card-skills ${!isUnlocked ? 'is-locked' : ''}`}>
-                {skills.map((skill) => (
-                  <div key={skill.id} className="beast-card-skill-row">
-                    <span className="beast-card-skill-icon">
-                      <SkillIcon iconKey={skill.iconKey} size={14} />
-                    </span>
-                    <div className="beast-card-skill-text">
-                      <div className="beast-card-skill-head">
-                        <strong>{skill.nameId}</strong>
-                        <span className="beast-card-skill-uses">
-                          {skill.usesPerLevel < 0 ? '∞' : `${skill.usesPerLevel}x`}
-                        </span>
+                {skills.map((skill) => {
+                  const skillCopy = getLocalizedSkillCopy(skill, lang);
+                  return (
+                    <div key={skill.id} className="beast-card-skill-row">
+                      <span className="beast-card-skill-icon">
+                        <SkillIcon iconKey={skill.iconKey} size={14} />
+                      </span>
+                      <div className="beast-card-skill-text">
+                        <div className="beast-card-skill-head">
+                          <strong>{skillCopy.name}</strong>
+                          <span className="beast-card-skill-uses">
+                            {skill.usesPerLevel < 0 ? '∞' : `${skill.usesPerLevel}x`}
+                          </span>
+                        </div>
+                        <p className="beast-card-skill-desc">{skillCopy.description}</p>
+                        <p className="beast-card-skill-types">
+                          {t('beasts.appliesTo')} {skillCopy.typeNames}
+                        </p>
                       </div>
-                      <p className="beast-card-skill-desc">{skill.descriptionId}</p>
-                      <p className="beast-card-skill-types">
-                        Berlaku untuk: {skill.typeNamesId}
-                      </p>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="beast-action">
@@ -218,25 +222,25 @@ export function CompanionsScreen({
                       {isEquipped ? (
                         <>
                           <CheckmarkIcon size={16} />
-                          <span>Aktif</span>
+                          <span>{t('common.active')}</span>
                         </>
                       ) : (
-                        <span>Pilih</span>
+                        <span>{t('beasts.chooseBtn')}</span>
                       )}
                     </button>
                     <button
                       type="button"
                       className="btn btn--secondary beast-detail-open-btn"
                       onClick={() => setDetailBeastId(companion.id)}
-                      aria-label={`Detail 3D ${companion.name}`}
+                      aria-label={t('beasts.detailAria', { name: companion.name })}
                     >
-                      3D &amp; Detail
+                      {t('beasts.detailBtn')}
                     </button>
                   </div>
                 ) : (
                   <div className="beast-locked-pill">
                     <LockIcon size={14} />
-                    <span>Streak {companion.requiredStreak} hari</span>
+                    <span>{t('beasts.streakReq', { days: companion.requiredStreak })}</span>
                   </div>
                 )}
               </div>

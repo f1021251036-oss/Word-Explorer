@@ -70,6 +70,7 @@ import {
   switchSeasonTheme,
   type SeasonPreference,
 } from '../utils/seasonTheme';
+import { resolveUiLanguage, tFor } from '../i18n/strings';
 
 const STORAGE_KEY = 'we_explorer_state_v1';
 const QUIZ_SESSION_KEY_PREFIX = 'we_active_quiz_session_v1_';
@@ -305,6 +306,12 @@ export function useExplorerStore() {
     };
   });
 
+  const activeUserId = root.activeUserId;
+  const activeUserData = activeUserId ? root.userData[activeUserId] ?? null : null;
+  const profile: UserProfile | null = activeUserData?.profile ?? null;
+  const selectedPath: LearningPath = profile?.currentPath ?? 'LOW';
+  const uiLang = resolveUiLanguage(selectedPath);
+
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const lastSavedRootJsonRef = useRef<string | null>(null);
 
@@ -315,15 +322,9 @@ export function useExplorerStore() {
     try {
       window.localStorage.setItem(STORAGE_KEY, serialized);
     } catch {
-      setStorageWarning(
-        'Penyimpanan browser penuh atau diblokir mode privat. Unduh cadangan JSON di Pengaturan agar progres tetap aman.'
-      );
+      setStorageWarning(tFor(uiLang, 'store.storageWarning'));
     }
-  }, [root]);
-
-  const activeUserId = root.activeUserId;
-  const activeUserData = activeUserId ? root.userData[activeUserId] ?? null : null;
-  const profile: UserProfile | null = activeUserData?.profile ?? null;
+  }, [root, uiLang]);
 
   // Determine initial screen cleanly with browser URL awareness
   const [notFoundPath, setNotFoundPath] = useState<string | null>(() => {
@@ -416,9 +417,9 @@ export function useExplorerStore() {
     return {
       googleOAuthClientIdConfigured: configured,
       googleOAuthClientIdPreview: googleWebClientId ? googleWebClientId.slice(0, 14) : undefined,
-      dailyLimitStatus: `Batas ketat ${DAILY_LEVEL_LIMIT} level baru per hari (reset 00:00 waktu lokal)`,
+      dailyLimitStatus: tFor(uiLang, 'store.dailyLimitStatus', { limit: DAILY_LEVEL_LIMIT }),
     };
-  }, [googleWebClientId, serverHealth.googleOAuthConfigured]);
+  }, [googleWebClientId, serverHealth.googleOAuthConfigured, uiLang]);
 
 
 
@@ -581,7 +582,7 @@ export function useExplorerStore() {
   const [activeStory, setActiveStory] = useState<AdventureStory | null>(null);
   const [loreReadIdsList, setLoreReadIdsList] = useState<string[]>([]);
 
-  const selectedPath: LearningPath = profile?.currentPath ?? 'LOW';
+  // selectedPath and uiLang are derived from profile.currentPath above
   const levels: LevelInfo[] = useMemo(() => {
     if (!activeUserData) return buildInitialLevels('LOW');
     return activeUserData.levelsByPath[selectedPath] ?? buildInitialLevels(selectedPath);
@@ -739,14 +740,14 @@ export function useExplorerStore() {
 
         if (res.status === 404 || res.status === 503) {
           setIsAuthLoading(false);
-          setAuthError('Server login tidak tersedia (status 404/503).');
+          setAuthError(tFor(uiLang, 'store.authServerUnavailable'));
           return;
         }
 
         if (!res.ok || !data?.ok || !data.user) {
           setIsAuthLoading(false);
-          const errText = data?.error ?? 'Token Google ditolak.';
-          const codeText = data?.code ? ` (Kode: ${data.code})` : '';
+          const errText = data?.error ?? tFor(uiLang, 'store.authTokenRejected');
+          const codeText = data?.code ? tFor(uiLang, 'store.authCodeSuffix', { code: data.code }) : '';
           setAuthError(`${errText}${codeText}`);
           return;
         }
@@ -783,24 +784,22 @@ export function useExplorerStore() {
         enterAuthenticatedUser(accountId, onboardingCompleted);
       } catch {
         setIsAuthLoading(false);
-        setAuthError('Masalah jaringan: tidak dapat terhubung ke server.');
+        setAuthError(tFor(uiLang, 'store.authNetworkError'));
       }
     },
-    [enterAuthenticatedUser]
+    [enterAuthenticatedUser, uiLang]
   );
 
   const signInWithGoogle = useCallback(() => {
     soundManager.playClick();
     if (!googleWebClientId) {
-      setAuthError(
-        'Google Sign-In membutuhkan VITE_GOOGLE_WEB_CLIENT_ID & endpoint backend (/api/auth/google).'
-      );
+      setAuthError(tFor(uiLang, 'store.authMissingClientId'));
       setShowBackendStatusDialog(true);
       return;
     }
     const gis = window.google?.accounts?.id;
     if (!gis) {
-      setAuthError('SDK Google Identity Services masih dimuat. Coba klik tombol masuk Google di bawah atau ulangi sesaat lagi.');
+      setAuthError(tFor(uiLang, 'store.authGisLoading'));
       return;
     }
     gis.initialize({
@@ -813,10 +812,10 @@ export function useExplorerStore() {
     });
     gis.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        setAuthError('Popup login Google diblokir peramban; silakan gunakan tombol Google.');
+        setAuthError(tFor(uiLang, 'store.authPopupBlocked'));
       }
     });
-  }, [googleWebClientId, verifyGoogleCredential]);
+  }, [googleWebClientId, uiLang, verifyGoogleCredential]);
 
   const logout = useCallback(() => {
     soundManager.playClick();
@@ -1091,9 +1090,7 @@ export function useExplorerStore() {
     (lvl: LevelInfo) => {
       if (lvl.status === 'LOCKED') return;
       if (lvl.status !== 'COMPLETED' && dailyCompletedCount >= DAILY_LEVEL_LIMIT) {
-        setDailyLimitError(
-          'Kamu sudah menyelesaikan batas 3 level baru hari ini! Kembalilah besok untuk melanjutkan petualangan.'
-        );
+        setDailyLimitError(tFor(uiLang, 'store.dailyLimitReached', { limit: DAILY_LEVEL_LIMIT }));
         return;
       }
 
@@ -1103,7 +1100,7 @@ export function useExplorerStore() {
       }
       launchFreshLevelQuiz(lvl, true);
     },
-    [activeUserId, dailyCompletedCount, launchFreshLevelQuiz]
+    [activeUserId, dailyCompletedCount, launchFreshLevelQuiz, uiLang]
   );
 
   // Interactive Question Controls
@@ -1150,7 +1147,15 @@ export function useExplorerStore() {
   const pickScrambledLetter = useCallback(
     (id: number, char: string) => {
       setAvailableLetters((prev) => prev.filter((item) => item.id !== id));
-      setScrambledSlots((prev) => [...prev, char]);
+      setScrambledSlots((prev) => {
+        const emptyIdx = prev.findIndex((c) => c === '');
+        if (emptyIdx !== -1) {
+          const next = [...prev];
+          next[emptyIdx] = char;
+          return next;
+        }
+        return [...prev, char];
+      });
       if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
         setActiveQuestionSkillEffect((prev) =>
           prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
@@ -1166,14 +1171,93 @@ export function useExplorerStore() {
       if (slotIndex === 0 && activeQuestionSkillEffect?.lockScrambledFirstChar) {
         return;
       }
+      const removed = scrambledSlots[slotIndex];
+      if (!removed) return;
+      setAvailableLetters((avail) => [
+        ...avail,
+        { id: Date.now() + Math.floor(Math.random() * 10000), char: removed },
+      ]);
       setScrambledSlots((prev) => {
-        const removed = prev[slotIndex];
-        if (!removed) return prev;
-        setAvailableLetters((avail) => [
-          ...avail,
-          { id: Date.now() + Math.floor(Math.random() * 10000), char: removed },
-        ]);
-        return prev.filter((_, i) => i !== slotIndex);
+        const next = [...prev];
+        next[slotIndex] = '';
+        while (next.length > 0 && next[next.length - 1] === '') {
+          next.pop();
+        }
+        return next;
+      });
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [
+      activeQuestionSkillEffect?.lockScrambledFirstChar,
+      activeQuestionSkillEffect?.mechanic,
+      scrambledSlots,
+    ]
+  );
+
+  const placeScrambledLetterAt = useCallback(
+    (id: number, char: string, targetSlotIndex: number) => {
+      if (targetSlotIndex < 0) return;
+      if (targetSlotIndex === 0 && activeQuestionSkillEffect?.lockScrambledFirstChar) {
+        return;
+      }
+      const displaced = scrambledSlots[targetSlotIndex] ?? '';
+      setAvailableLetters((prev) => {
+        const filtered = prev.filter((item) => item.id !== id);
+        if (displaced) {
+          filtered.push({
+            id: Date.now() + Math.floor(Math.random() * 10000),
+            char: displaced,
+          });
+        }
+        return filtered;
+      });
+      setScrambledSlots((prev) => {
+        const next = [...prev];
+        while (next.length <= targetSlotIndex) {
+          next.push('');
+        }
+        next[targetSlotIndex] = char;
+        return next;
+      });
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialScrambledCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [
+      activeQuestionSkillEffect?.lockScrambledFirstChar,
+      activeQuestionSkillEffect?.mechanic,
+      scrambledSlots,
+    ]
+  );
+
+  const swapScrambledSlots = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return;
+      if ((fromIndex === 0 || toIndex === 0) && activeQuestionSkillEffect?.lockScrambledFirstChar) {
+        return;
+      }
+      setScrambledSlots((prev) => {
+        const next = [...prev];
+        const neededLen = Math.max(fromIndex, toIndex) + 1;
+        while (next.length < neededLen) {
+          next.push('');
+        }
+        const fromVal = next[fromIndex] ?? '';
+        if (!fromVal) return prev;
+        next[fromIndex] = next[toIndex] ?? '';
+        next[toIndex] = fromVal;
+        while (next.length > 0 && next[next.length - 1] === '') {
+          next.pop();
+        }
+        return next;
       });
       if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
         setActiveQuestionSkillEffect((prev) =>
@@ -1232,16 +1316,14 @@ export function useExplorerStore() {
     [activeQuestionSkillEffect?.mechanic]
   );
 
-  const removeSentenceChip = useCallback(
-    (slotIndex: number) => {
+  const insertSentenceChipAt = useCallback(
+    (id: number, token: string, targetIndex: number) => {
+      setAvailableSentenceChips((prev) => prev.filter((item) => item.id !== id));
       setSentenceBuilderSlots((prev) => {
-        const removed = prev[slotIndex];
-        if (!removed) return prev;
-        setAvailableSentenceChips((avail) => [
-          ...avail,
-          { id: Date.now() + Math.floor(Math.random() * 10000), token: removed },
-        ]);
-        return prev.filter((_, i) => i !== slotIndex);
+        const clampedIdx = Math.max(0, Math.min(targetIndex, prev.length));
+        const next = [...prev];
+        next.splice(clampedIdx, 0, token);
+        return next;
       });
       if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
         setActiveQuestionSkillEffect((prev) =>
@@ -1251,6 +1333,54 @@ export function useExplorerStore() {
       soundManager.playTileTap();
     },
     [activeQuestionSkillEffect?.mechanic]
+  );
+
+  const reorderSentenceSlot = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      setSentenceBuilderSlots((prev) => {
+        if (
+          fromIndex < 0 ||
+          fromIndex >= prev.length ||
+          toIndex < 0 ||
+          toIndex > prev.length
+        ) {
+          return prev;
+        }
+        const next = [...prev];
+        const [moved] = next.splice(fromIndex, 1);
+        const adjustedTo = fromIndex < toIndex ? toIndex - 1 : toIndex;
+        const clampedTo = Math.max(0, Math.min(adjustedTo, next.length));
+        if (clampedTo === fromIndex) return prev;
+        next.splice(clampedTo, 0, moved);
+        return next;
+      });
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialSentenceCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.mechanic]
+  );
+
+  const removeSentenceChip = useCallback(
+    (slotIndex: number) => {
+      const removed = sentenceBuilderSlots[slotIndex];
+      if (!removed) return;
+      setAvailableSentenceChips((avail) => [
+        ...avail,
+        { id: Date.now() + Math.floor(Math.random() * 10000), token: removed },
+      ]);
+      setSentenceBuilderSlots((prev) => prev.filter((_, i) => i !== slotIndex));
+      if (activeQuestionSkillEffect?.mechanic === 'PARTIAL_CHECK') {
+        setActiveQuestionSkillEffect((prev) =>
+          prev ? { ...prev, partialSentenceCorrectIndices: undefined } : prev
+        );
+      }
+      soundManager.playTileTap();
+    },
+    [activeQuestionSkillEffect?.mechanic, sentenceBuilderSlots]
   );
 
   const resetSentenceBuilder = useCallback(() => {
@@ -1290,7 +1420,6 @@ export function useExplorerStore() {
   const flipMemoryCard = useCallback(
     (cardIndex: number, cardKey: string, pairs: Record<string, string>) => {
       if (memoryFlippedIndices.includes(cardIndex) || memoryMatchedCards.includes(cardKey)) return;
-      soundManager.playTileTap();
 
       const baseFlipped = memoryFlippedIndices.length === 2 ? [] : [...memoryFlippedIndices];
       const nextFlipped = [...baseFlipped, cardIndex];
@@ -1703,7 +1832,8 @@ export function useExplorerStore() {
         currentQ,
         skillAttemptContext,
         cooldownTickNow,
-        voiceReady
+        voiceReady,
+        uiLang
       );
     }
     return out;
@@ -1713,6 +1843,7 @@ export function useExplorerStore() {
     quizState.currentQuestionIndex,
     quizState.questions,
     skillAttemptContext,
+    uiLang,
   ]);
 
   const activateQuizSkill = useCallback(
@@ -1727,16 +1858,17 @@ export function useExplorerStore() {
         currentQ,
         skillAttemptContext,
         Date.now(),
-        hasEnglishVoice()
+        hasEnglishVoice(),
+        uiLang
       );
       if (!avail.allowed) {
-        setSkillStatusMessage(avail.reason ?? 'Skill tidak tersedia');
+        setSkillStatusMessage(avail.reason ?? tFor(uiLang, 'store.skillUnavailable'));
         return;
       }
 
-      const effect = computeSkillEffect(skill, currentQ, skillAttemptContext);
+      const effect = computeSkillEffect(skill, currentQ, skillAttemptContext, uiLang);
       if (!effect) {
-        setSkillStatusMessage('Tidak berlaku di soal ini');
+        setSkillStatusMessage(tFor(uiLang, 'store.skillNotApplicable'));
         return;
       }
 
@@ -1799,6 +1931,7 @@ export function useExplorerStore() {
       quizState.questions,
       recordSkillUsageLog,
       skillAttemptContext,
+      uiLang,
     ]
   );
 
@@ -1831,16 +1964,14 @@ export function useExplorerStore() {
         }
         setSecondChanceArmed(false);
         setSecondChanceAttemptedOnCurrent(true);
-        setSecondChanceMessage(
-          'Hampir! Coba sekali lagi — perbaiki jawabanmu lalu tekan PERIKSA JAWABAN.'
-        );
+        setSecondChanceMessage(tFor(uiLang, 'store.secondChancePrompt'));
         setActiveQuestionSkillEffect((prev) =>
           prev && prev.mechanic === 'SECOND_CHANCE'
             ? {
                 ...prev,
                 secondChanceArmed: false,
-                bannerTitle: 'Kesempatan Kedua Terpakai',
-                bannerText: 'Hampir! Coba sekali lagi. Perbaiki jawabanmu lalu periksa kembali.',
+                bannerTitle: tFor(uiLang, 'store.secondChanceUsedTitle'),
+                bannerText: tFor(uiLang, 'store.secondChanceUsedBody'),
               }
             : prev
         );
@@ -1868,6 +1999,7 @@ export function useExplorerStore() {
     selectedTrueFalse,
     sentenceBuilderSlots,
     typedAnswer,
+    uiLang,
   ]);
 
   const nextQuizQuestion = useCallback(() => {
@@ -2288,13 +2420,12 @@ export function useExplorerStore() {
         }
 
         const pathLevels = activeUserData.levelsByPath[activeUserData.profile.currentPath] ?? [];
+        const syncLang = resolveUiLanguage(activeUserData.profile.currentPath);
         const targetLevel = pathLevels.find((l) => l.id === parsed.levelId);
         if (!targetLevel || targetLevel.status === 'LOCKED') {
           setCurrentTab('map');
           setAppScreen('main');
-          setDailyLimitError(
-            `Pos Level ${parsed.levelId} masih terkunci. Selesaikan pos sebelumnya terlebih dahulu.`
-          );
+          setDailyLimitError(tFor(syncLang, 'store.lockedLevelBanner', { id: parsed.levelId }));
           navigateBrowserUrl('/map', true);
           return;
         }
@@ -2304,7 +2435,7 @@ export function useExplorerStore() {
           setCurrentTab('map');
           setAppScreen('main');
           setDailyLimitError(
-            'Kamu sudah menyelesaikan batas 3 level baru hari ini! Kembalilah besok untuk melanjutkan petualangan.'
+            tFor(syncLang, 'store.dailyLimitReached', { limit: DAILY_LEVEL_LIMIT })
           );
           navigateBrowserUrl('/map', true);
           return;
@@ -2368,7 +2499,7 @@ export function useExplorerStore() {
         storyId: currentTab === 'lore' && activeStory ? activeStory.id : undefined,
       };
     }
-    document.title = getDocumentTitleForRoute(route);
+    document.title = getDocumentTitleForRoute(route, uiLang);
   }, [
     activeStory,
     appScreen,
@@ -2378,6 +2509,7 @@ export function useExplorerStore() {
     profile,
     quizState.level,
     quizState.stage,
+    uiLang,
   ]);
 
   const recoverFromNotFound = useCallback(() => {
@@ -2488,20 +2620,20 @@ export function useExplorerStore() {
   const importProgressBackup = useCallback(
     (rawJson: string): { ok: boolean; message: string } => {
       if (!activeUserId || !activeUserData) {
-        return { ok: false, message: 'Silakan masuk ke akun terlebih dahulu sebelum memulihkan cadangan.' };
+        return { ok: false, message: tFor(uiLang, 'store.backupSignInFirst') };
       }
       let parsed: unknown;
       try {
         parsed = JSON.parse(rawJson);
       } catch {
-        return { ok: false, message: 'File tidak valid: format JSON rusak atau tidak dapat dibaca.' };
+        return { ok: false, message: tFor(uiLang, 'store.backupInvalidJson') };
       }
       if (!parsed || typeof parsed !== 'object') {
-        return { ok: false, message: 'Struktur cadangan tidak sesuai.' };
+        return { ok: false, message: tFor(uiLang, 'store.backupBadStructure') };
       }
       const record = parsed as Record<string, unknown>;
       if (record.schema !== 'word-explorer-backup-v1' || !record.userData || typeof record.userData !== 'object') {
-        return { ok: false, message: 'File bukan cadangan resmi Word Explorer (v1).' };
+        return { ok: false, message: tFor(uiLang, 'store.backupWrongSchema') };
       }
       const incoming = record.userData as Partial<PersistedUserData>;
       if (
@@ -2510,7 +2642,7 @@ export function useExplorerStore() {
         !Array.isArray(incoming.learnedVocabIds) ||
         !Array.isArray(incoming.storyCompletions)
       ) {
-        return { ok: false, message: 'Data progres di dalam file tidak lengkap.' };
+        return { ok: false, message: tFor(uiLang, 'store.backupIncomplete') };
       }
       const incomingLevels = incoming.levelsByPath as Partial<Record<LearningPath, LevelInfo[]>>;
       if (
@@ -2518,7 +2650,7 @@ export function useExplorerStore() {
         !Array.isArray(incomingLevels.MIDDLE) ||
         !Array.isArray(incomingLevels.HIGH)
       ) {
-        return { ok: false, message: 'Data jalur level (LOW/MIDDLE/HIGH) pada file cadangan tidak valid.' };
+        return { ok: false, message: tFor(uiLang, 'store.backupBadPaths') };
       }
 
       setRoot((prev) => {
@@ -2571,9 +2703,9 @@ export function useExplorerStore() {
           },
         };
       });
-      return { ok: true, message: 'Progres belajar berhasil dipulihkan dari file cadangan.' };
+      return { ok: true, message: tFor(uiLang, 'store.backupRestored') };
     },
-    [activeUserData, activeUserId]
+    [activeUserData, activeUserId, uiLang]
   );
 
   return {
@@ -2667,11 +2799,15 @@ export function useExplorerStore() {
     scrambledSlots,
     availableLetters,
     pickScrambledLetter,
+    placeScrambledLetterAt,
+    swapScrambledSlots,
     removeScrambledLetter,
     resetScrambledLetters,
     sentenceBuilderSlots,
     availableSentenceChips,
     pickSentenceChip,
+    insertSentenceChipAt,
+    reorderSentenceSlot,
     removeSentenceChip,
     resetSentenceBuilder,
     categoryBucketAssignments,

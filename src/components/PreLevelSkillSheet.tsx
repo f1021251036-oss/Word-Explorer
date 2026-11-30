@@ -5,10 +5,17 @@ import { ParchmentDossierCard, TactileSignpostButton } from './SignatureWidgets'
 import { findVocabForQuestion } from '../skills/skillController';
 import { QUESTION_TYPE_NAME_ID, type BeastSkillConfig } from '../skills/skillsConfig';
 import type { Question } from '../data/vocabCatalog';
+import { FlipCard } from '../ui/FlipCard';
+import {
+  getLocalizedQuestionTypeName,
+  getLocalizedSkillCopy,
+  useT,
+} from '../i18n/strings';
 
 interface PreLevelSkillSheetProps {
   skill: BeastSkillConfig;
   questions: Question[];
+  reducedMotion?: boolean;
   onSpeak: (word: string) => void;
   onFinish: () => void;
 }
@@ -16,10 +23,13 @@ interface PreLevelSkillSheetProps {
 export function PreLevelSkillSheet({
   skill,
   questions,
+  reducedMotion = false,
   onSpeak,
   onFinish,
 }: PreLevelSkillSheetProps) {
+  const { lang, t } = useT();
   const [revealedWords, setRevealedWords] = useState<string[]>([]);
+  const skillCopy = getLocalizedSkillCopy(skill, lang);
 
   if (skill.mechanic === 'WARM_UP') {
     const uniqueTargets = Array.from(
@@ -39,17 +49,15 @@ export function PreLevelSkillSheet({
             <div className="prelevel-sheet-head">
               <span className="quiz-type-badge">
                 <SkillIcon iconKey={skill.iconKey} size={15} />
-                <span>{skill.nameId.toUpperCase()}</span>
+                <span>{skillCopy.name.toUpperCase()}</span>
               </span>
               <span className="prelevel-flip-counter">
-                Arti dibuka: {revealedWords.length}/3
+                {t('prelevel.revealedCounter', { count: revealedWords.length })}
               </span>
             </div>
 
-            <h1 className="quiz-prompt-heading">Pemanasan 10 Kata Level</h1>
-            <p className="quiz-prompt-sub">
-              Dengarkan pelafalan setiap kata sebelum misi dimulai. Kamu dapat membuka maksimal 3 kartu arti.
-            </p>
+            <h1 className="quiz-prompt-heading">{t('prelevel.warmupTitle')}</h1>
+            <p className="quiz-prompt-sub">{t('prelevel.warmupSub')}</p>
 
             <div className="warmup-words-grid">
               {uniqueTargets.map((q) => {
@@ -58,41 +66,58 @@ export function PreLevelSkillSheet({
                 const isFlipped = revealedWords.includes(key);
                 const limitReached = revealedWords.length >= 3 && !isFlipped;
 
-                return (
-                  <div key={key} className={`warmup-word-card ${isFlipped ? 'is-flipped' : ''}`}>
-                    <div className="warmup-word-top">
-                      <strong>{q.targetWord}</strong>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={`Dengarkan ${q.targetWord}`}
-                        onClick={() => onSpeak(q.targetWord)}
-                      >
-                        <SoundIcon size={16} enabled />
-                      </button>
-                    </div>
-                    {isFlipped ? (
-                      <p className="warmup-word-meaning">
-                        {vocab?.indonesian ?? 'Kosakata ekspedisi'}
-                      </p>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={limitReached}
-                        className="btn btn--secondary warmup-flip-btn"
-                        onClick={() => handleFlip(key)}
-                      >
-                        {limitReached ? 'Batas 3 kartu tercapai' : 'Lihat Arti'}
-                      </button>
-                    )}
+                const headerBlock = (
+                  <div className="warmup-word-top">
+                    <strong>{q.targetWord}</strong>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={t('lex.listenAria', { word: q.targetWord })}
+                      onClick={() => onSpeak(q.targetWord)}
+                    >
+                      <SoundIcon size={16} enabled />
+                    </button>
                   </div>
+                );
+
+                return (
+                  <FlipCard
+                    key={key}
+                    asButton={false}
+                    flipped={isFlipped}
+                    reducedMotion={reducedMotion}
+                    className={`warmup-word-flip ${isFlipped ? 'is-flipped' : ''}`}
+                    backClassName="warmup-word-card"
+                    frontClassName="warmup-word-card is-flipped"
+                    back={
+                      <>
+                        {headerBlock}
+                        <button
+                          type="button"
+                          disabled={limitReached}
+                          className="btn btn--secondary warmup-flip-btn"
+                          onClick={() => handleFlip(key)}
+                        >
+                          {limitReached ? t('prelevel.flipLimitReached') : t('prelevel.showMeaning')}
+                        </button>
+                      </>
+                    }
+                    front={
+                      <>
+                        {headerBlock}
+                        <p className="warmup-word-meaning">
+                          {vocab?.indonesian ?? t('prelevel.fallbackMeaning')}
+                        </p>
+                      </>
+                    }
+                  />
                 );
               })}
             </div>
 
             <div className="prelevel-actions">
               <TactileSignpostButton
-                label="MULAI MISI LEVEL"
+                label={t('prelevel.startMissionBtn')}
                 onClick={onFinish}
                 testTag="prelevel_start_btn"
               />
@@ -111,21 +136,19 @@ export function PreLevelSkillSheet({
           <div className="prelevel-sheet-head">
             <span className="quiz-type-badge">
               <SkillIcon iconKey={skill.iconKey} size={15} />
-              <span>{skill.nameId.toUpperCase()}</span>
+              <span>{skillCopy.name.toUpperCase()}</span>
             </span>
           </div>
 
-          <h1 className="quiz-prompt-heading">Peta Ekspedisi 10 Soal</h1>
-          <p className="quiz-prompt-sub">
-            Urutan jenis tantangan yang akan kamu hadapi di level ini (tanpa membocorkan kata soal).
-          </p>
+          <h1 className="quiz-prompt-heading">{t('prelevel.roadmapTitle')}</h1>
+          <p className="quiz-prompt-sub">{t('prelevel.roadmapSub')}</p>
 
           <ol className="roadmap-list">
             {questions.map((q, idx) => (
               <li key={q.id} className="roadmap-item">
                 <span className="roadmap-index">{idx + 1}</span>
                 <span className="roadmap-type-name">
-                  {QUESTION_TYPE_NAME_ID[q.type] ?? q.type}
+                  {getLocalizedQuestionTypeName(q.type, QUESTION_TYPE_NAME_ID, lang)}
                 </span>
               </li>
             ))}
@@ -133,7 +156,7 @@ export function PreLevelSkillSheet({
 
           <div className="prelevel-actions">
             <TactileSignpostButton
-              label="MULAI MISI LEVEL"
+              label={t('prelevel.startMissionBtn')}
               onClick={onFinish}
               testTag="prelevel_start_btn"
             />
