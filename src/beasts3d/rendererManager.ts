@@ -11,6 +11,7 @@ const POSTER_STORAGE_PREFIX = 'we_beast_posters_v1_';
 const POSTER_RENDER_PX = 256;
 
 export interface LiveMountOptions {
+  variant?: 'card' | 'detail' | 'mini';
   locked?: boolean;
   interactive?: boolean;
   sizePx?: number;
@@ -34,6 +35,7 @@ interface ActiveMountEntry {
   id: number;
   canvas: HTMLCanvasElement;
   beastId: string;
+  variant: 'card' | 'detail' | 'mini';
   locked: boolean;
   interactive: boolean;
   sizePx: number;
@@ -79,10 +81,41 @@ class BeastRendererManager {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
           this.stopLoop();
+          soundManager.stopBeastSound(30);
+          for (const entry of this.mounts.values()) {
+            this.cancelEntryEpisode(entry, false);
+          }
         } else {
           this.ensureLoopRunning();
         }
       });
+    }
+  }
+
+  private isEntryAudible(entry: ActiveMountEntry): boolean {
+    if (!entry.visible || entry.locked) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    let hasDetailViewer = false;
+    for (const m of this.mounts.values()) {
+      if (m.visible && (m.variant === 'detail' || m.interactive)) {
+        hasDetailViewer = true;
+        break;
+      }
+    }
+    if (hasDetailViewer) {
+      return entry.variant === 'detail' || entry.interactive;
+    }
+    return true;
+  }
+
+  private cancelEntryEpisode(entry: ActiveMountEntry, stopIdleAudio = true): void {
+    if (entry.state === 'EPISODE') {
+      entry.state = 'REST';
+      entry.rig?.stopEpisode();
+      entry.stillnessSec = 0;
+    }
+    if (stopIdleAudio) {
+      soundManager.stopBeastSound(30, 'idle', entry.beastId);
     }
   }
 
@@ -321,10 +354,12 @@ class BeastRendererManager {
     options: LiveMountOptions = {}
   ): Promise<LiveBeastHandle> {
     const id = this.nextMountId++;
+    const variant = options.variant ?? (options.interactive ? 'detail' : 'card');
     const entry: ActiveMountEntry = {
       id,
       canvas,
       beastId,
+      variant,
       locked: Boolean(options.locked),
       interactive: Boolean(options.interactive),
       sizePx: options.sizePx ?? 160,
@@ -342,6 +377,13 @@ class BeastRendererManager {
       lastSoundInfo: 'none',
     };
     this.mounts.set(id, entry);
+    if (variant === 'detail' || options.interactive) {
+      for (const other of this.mounts.values()) {
+        if (other.id !== id && other.variant !== 'detail' && !other.interactive) {
+          this.cancelEntryEpisode(other, true);
+        }
+      }
+    }
 
     let disposed = false;
     try {
@@ -410,6 +452,8 @@ class BeastRendererManager {
       nudgeUserYaw: (deltaRadians: number) => {
         const current = this.mounts.get(id);
         if (!current) return;
+        this.cancelEntryEpisode(current, true);
+        current.stillnessSec = 0;
         current.userYaw += deltaRadians;
         if (current.reducedMotion) {
           this.renderSingleMount(current, performance.now(), 0.016);
@@ -418,12 +462,16 @@ class BeastRendererManager {
       rotateBy: (deltaRadians: number) => {
         const current = this.mounts.get(id);
         if (!current) return;
+        this.cancelEntryEpisode(current, true);
+        current.stillnessSec = 0;
         current.userYaw += deltaRadians;
         this.ensureLoopRunning();
       },
       resetRotation: () => {
         const current = this.mounts.get(id);
         if (!current) return;
+        this.cancelEntryEpisode(current, true);
+        current.stillnessSec = 0;
         current.userYaw = current.locked ? 0.32 : 0.22;
         this.ensureLoopRunning();
       },
@@ -433,13 +481,21 @@ class BeastRendererManager {
         current.visible = visible;
         if (visible) {
           this.ensureLoopRunning();
-        } else if (!this.hasVisibleMounts()) {
-          this.stopLoop();
+        } else {
+          this.cancelEntryEpisode(current, true);
+          soundManager.stopBeastSound(30, undefined, current.beastId);
+          if (!this.hasVisibleMounts()) {
+            this.stopLoop();
+          }
         }
       },
       dispose: () => {
         disposed = true;
         const current = this.mounts.get(id);
+        if (current) {
+          this.cancelEntryEpisode(current, true);
+          soundManager.stopBeastSound(30, undefined, current.beastId);
+        }
         if (current?.rig) {
           current.rig.dispose();
           current.rig = null;
@@ -530,7 +586,13 @@ class BeastRendererManager {
 
     const elapsedSec = nowMs / 1000;
     const isInteracting = entry.tapStartMs > 0;
-    if (entry.visible && !entry.locked && !entry.reducedMotion && entry.state === 'REST' && !isInteracting) {
+    const audible = this.isEntryAudible(entry);
+    if (
+      audible &&
+      !entry.reducedMotion &&
+      entry.state === 'REST' &&
+      !isInteracting
+    ) {
       entry.stillnessSec += dtSec;
       if (entry.stillnessSec >= 15) {
         entry.state = 'EPISODE';
@@ -541,7 +603,7 @@ class BeastRendererManager {
         entry.lastSoundInfo = `idle @ ${new Date().toLocaleTimeString()}`;
         entry.stillnessSec = 0;
       }
-    } else if (isInteracting) {
+    } else if (isInteracting || !audible) {
       entry.stillnessSec = 0;
     }
 
@@ -661,7 +723,7 @@ class BeastRendererManager {
 
   triggerEpisodeNow(beastId: string): void {
     for (const entry of this.mounts.values()) {
-      if (entry.beastId === beastId && !entry.locked && entry.rig) {
+      if (entry.beastId === beastId && !entry.locked && entry.rig && this.isEntryAudible(entry)) {
         if (entry.state === 'EPISODE') entry.rig.stopEpisode();
         entry.state = 'EPISODE';
         entry.episodeStartMs = performance.now();

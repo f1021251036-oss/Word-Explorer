@@ -4,6 +4,132 @@
  */
 export const BEAST_VOLUME_BOOST = 2.5;
 
+export type BeastId =
+  | 'fox'
+  | 'parrot'
+  | 'otter'
+  | 'fennec'
+  | 'hawk'
+  | 'griffin'
+  | 'phoenix'
+  | 'dragon';
+
+export interface BeastSampleTiming {
+  startSec: number;
+  cutSec: number;
+  targetSec: number;
+  gain: number;
+}
+
+export interface BeastSampleConfig {
+  tapFile: string;
+  idleFiles: string[];
+  playbackRate: number;
+  startSec: number;
+  cutSec: number;
+  targetSec: number;
+  gain: number;
+  tap: BeastSampleTiming;
+  idle: BeastSampleTiming & {
+    idleBStartSec?: number;
+  };
+}
+
+/**
+ * Single source of truth for all 8 beasts' recorded audio clips (17 processed files in public/sounds/beasts/).
+ * Exact IDs match INITIAL_COMPANIONS and buildBeastModel (no substring matching).
+ */
+export const BEAST_SAMPLES: Record<BeastId, BeastSampleConfig> = {
+  fox: {
+    tapFile: '/sounds/beasts/fox-tap.mp3',
+    idleFiles: ['/sounds/beasts/fox-idle.mp3'],
+    playbackRate: 1.1,
+    startSec: 0.61,
+    cutSec: 0.495,
+    targetSec: 0.45,
+    gain: 1.0,
+    tap: { startSec: 0.61, cutSec: 0.495, targetSec: 0.45, gain: 1.0 },
+    idle: { startSec: 1.83, cutSec: 5.0, targetSec: 4.55, gain: 0.6 },
+  },
+  parrot: {
+    tapFile: '/sounds/beasts/parrot-tap.mp3',
+    idleFiles: ['/sounds/beasts/parrot-idle-a.mp3', '/sounds/beasts/parrot-idle-b.mp3'],
+    playbackRate: 1.06,
+    startSec: 0.58,
+    cutSec: 0.53,
+    targetSec: 0.5,
+    gain: 1.0,
+    tap: { startSec: 0.58, cutSec: 0.53, targetSec: 0.5, gain: 1.0 },
+    idle: { startSec: 1.22, idleBStartSec: 5.58, cutSec: 2.12, targetSec: 2.0, gain: 0.6 },
+  },
+  otter: {
+    tapFile: '/sounds/beasts/otter-tap.mp3',
+    idleFiles: ['/sounds/beasts/otter-idle.mp3'],
+    playbackRate: 1.12,
+    startSec: 2.09,
+    cutSec: 0.448,
+    targetSec: 0.4,
+    gain: 1.0,
+    tap: { startSec: 2.09, cutSec: 0.448, targetSec: 0.4, gain: 1.0 },
+    idle: { startSec: 3.53, cutSec: 1.68, targetSec: 1.5, gain: 0.6 },
+  },
+  fennec: {
+    tapFile: '/sounds/beasts/fennec-fox-tap.mp3',
+    idleFiles: ['/sounds/beasts/fennec-fox-idle.mp3'],
+    playbackRate: 1.12,
+    startSec: 1.22,
+    cutSec: 0.392,
+    targetSec: 0.35,
+    gain: 1.41, // +3 dB louder on purpose
+    tap: { startSec: 1.22, cutSec: 0.392, targetSec: 0.35, gain: 1.41 },
+    idle: { startSec: 5.26, cutSec: 3.36, targetSec: 3.0, gain: 0.846 }, // 0.6 * 1.41
+  },
+  hawk: {
+    tapFile: '/sounds/beasts/hawk-tap.mp3',
+    idleFiles: ['/sounds/beasts/hawk-idle.mp3'],
+    playbackRate: 1.1,
+    startSec: 2.03,
+    cutSec: 0.385,
+    targetSec: 0.35,
+    gain: 1.0,
+    tap: { startSec: 2.03, cutSec: 0.385, targetSec: 0.35, gain: 1.0 },
+    idle: { startSec: 1.58, cutSec: 4.4, targetSec: 4.0, gain: 0.6 },
+  },
+  griffin: {
+    tapFile: '/sounds/beasts/griffin-tap.mp3',
+    idleFiles: ['/sounds/beasts/griffin-idle.mp3'],
+    playbackRate: 1.08,
+    startSec: 0.88,
+    cutSec: 0.54,
+    targetSec: 0.5,
+    gain: 1.0,
+    tap: { startSec: 0.88, cutSec: 0.54, targetSec: 0.5, gain: 1.0 },
+    idle: { startSec: 5.75, cutSec: 2.16, targetSec: 2.0, gain: 0.6 },
+  },
+  phoenix: {
+    tapFile: '/sounds/beasts/phoenix-tap.mp3',
+    idleFiles: ['/sounds/beasts/phoenix-idle.mp3'],
+    playbackRate: 1.08,
+    startSec: 0.16,
+    cutSec: 0.486,
+    targetSec: 0.45,
+    gain: 1.0,
+    tap: { startSec: 0.16, cutSec: 0.486, targetSec: 0.45, gain: 1.0 },
+    idle: { startSec: 4.38, cutSec: 3.24, targetSec: 3.0, gain: 0.6 },
+  },
+  dragon: {
+    tapFile: '/sounds/beasts/dragon-tap.mp3',
+    idleFiles: ['/sounds/beasts/dragon-idle.mp3'],
+    playbackRate: 1.08,
+    startSec: 3.0,
+    cutSec: 0.54,
+    targetSec: 0.5,
+    gain: 1.0,
+    tap: { startSec: 3.0, cutSec: 0.54, targetSec: 0.5, gain: 1.0 },
+    idle: { startSec: 11.43, cutSec: 3.24, targetSec: 3.0, gain: 0.6 },
+  },
+};
+
 export type SoundFileKey = 'card-flip' | 'answer-correct' | 'answer-wrong';
 
 const SOUND_FILE_URLS: Record<SoundFileKey, string> = {
@@ -12,17 +138,27 @@ const SOUND_FILE_URLS: Record<SoundFileKey, string> = {
   'answer-wrong': '/sounds/answer-wrong.mp3',
 };
 
+const ALL_BEAST_SOUND_URLS: string[] = Array.from(
+  new Set(
+    Object.values(BEAST_SAMPLES).flatMap((entry) => [entry.tapFile, ...entry.idleFiles])
+  )
+);
+
 class WebSoundManager {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private gestureHooked = false;
-  private audioBuffers = new Map<SoundFileKey, AudioBuffer>();
-  private audioBufferLoads = new Map<SoundFileKey, Promise<AudioBuffer | null>>();
-  private audioLoadStates: Record<SoundFileKey, 'idle' | 'loading' | 'loaded' | 'fallback'> = {
+  private audioBuffers = new Map<string, AudioBuffer>();
+  private audioBufferLoads = new Map<string, Promise<AudioBuffer | null>>();
+  private audioLoadStates: Record<string, 'idle' | 'loading' | 'loaded' | 'fallback'> = {
     'card-flip': 'idle',
     'answer-correct': 'idle',
     'answer-wrong': 'idle',
+    ...Object.fromEntries(ALL_BEAST_SOUND_URLS.map((url) => [url, 'idle' as const])),
   };
+  private warnedFallbackUrls = new Set<string>();
+  private lastIdleClipIndexByBeast = new Map<string, number>();
+  private pendingBeastStopTimers = new Set<number>();
   private activeAnswerPlayback: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private beastOutput: {
     ctx: AudioContext;
@@ -38,10 +174,11 @@ class WebSoundManager {
     this.enabled = value;
     if (!value) {
       this.stopActiveAnswerSound();
+      this.stopBeastSound(30);
     }
   }
 
-  getAudioAssetStates(): Record<SoundFileKey, 'idle' | 'loading' | 'loaded' | 'fallback'> {
+  getAudioAssetStates(): Record<string, 'idle' | 'loading' | 'loaded' | 'fallback'> {
     return { ...this.audioLoadStates };
   }
 
@@ -56,9 +193,6 @@ class WebSoundManager {
     this.gestureHooked = true;
     const unlock = () => {
       const ctx = this.getContext();
-      if (ctx && ctx.state === 'suspended') {
-        void ctx.resume().catch(() => {});
-      }
       this.preloadAttachedSounds();
       if ('speechSynthesis' in window) {
         try {
@@ -67,8 +201,17 @@ class WebSoundManager {
           // Ignore SpeechSynthesis warmup errors
         }
       }
-      window.removeEventListener('pointerdown', unlock, true);
-      window.removeEventListener('keydown', unlock, true);
+      const removeListenersIfUnlocked = () => {
+        if (!ctx || ctx.state === 'running') {
+          window.removeEventListener('pointerdown', unlock, true);
+          window.removeEventListener('keydown', unlock, true);
+        }
+      };
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().then(removeListenersIfUnlocked).catch(() => {});
+      } else {
+        removeListenersIfUnlocked();
+      }
     };
     window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
     window.addEventListener('keydown', unlock, { capture: true, passive: true });
@@ -98,41 +241,63 @@ class WebSoundManager {
     (['card-flip', 'answer-correct', 'answer-wrong'] as SoundFileKey[]).forEach((key) => {
       void this.loadSoundBuffer(key);
     });
+    ALL_BEAST_SOUND_URLS.forEach((url) => {
+      void this.loadAudioBufferByUrl(url, url, true);
+    });
   }
 
   private loadSoundBuffer(key: SoundFileKey): Promise<AudioBuffer | null> {
-    const cached = this.audioBuffers.get(key);
+    return this.loadAudioBufferByUrl(key, SOUND_FILE_URLS[key], false);
+  }
+
+  private loadAudioBufferByUrl(
+    cacheKey: string,
+    url: string,
+    warnOnFailure = false
+  ): Promise<AudioBuffer | null> {
+    const cached = this.audioBuffers.get(cacheKey);
     if (cached) return Promise.resolve(cached);
 
-    const existingPromise = this.audioBufferLoads.get(key);
+    const existingPromise = this.audioBufferLoads.get(cacheKey);
     if (existingPromise) return existingPromise;
 
     const ctx = this.getContext();
     if (!ctx || typeof fetch !== 'function') {
-      this.audioLoadStates[key] = 'fallback';
+      this.audioLoadStates[cacheKey] = 'fallback';
       return Promise.resolve(null);
     }
 
-    this.audioLoadStates[key] = 'loading';
-    const loadPromise = fetch(SOUND_FILE_URLS[key])
+    this.audioLoadStates[cacheKey] = 'loading';
+    const loadPromise = fetch(url)
       .then((res) => {
         if (!res.ok) {
-          throw new Error(`HTTP ${res.status} for ${SOUND_FILE_URLS[key]}`);
+          throw new Error(`HTTP ${res.status} for ${url}`);
+        }
+        const contentType = res.headers.get('content-type') ?? '';
+        if (contentType.toLowerCase().includes('text/html')) {
+          throw new Error(`Unexpected HTML response (${contentType}) for ${url}`);
         }
         return res.arrayBuffer();
       })
       .then((arrayBuffer) => ctx.decodeAudioData(arrayBuffer))
       .then((decoded) => {
-        this.audioBuffers.set(key, decoded);
-        this.audioLoadStates[key] = 'loaded';
+        this.audioBuffers.set(cacheKey, decoded);
+        this.audioLoadStates[cacheKey] = 'loaded';
         return decoded;
       })
-      .catch(() => {
-        this.audioLoadStates[key] = 'fallback';
+      .catch((err) => {
+        this.audioLoadStates[cacheKey] = 'fallback';
+        if (warnOnFailure && !this.warnedFallbackUrls.has(url)) {
+          this.warnedFallbackUrls.add(url);
+          console.warn(
+            `[sound] Gagal memuat audio hewan (${url}), beralih ke suara sintesis.`,
+            err instanceof Error ? err.message : err
+          );
+        }
         return null;
       });
 
-    this.audioBufferLoads.set(key, loadPromise);
+    this.audioBufferLoads.set(cacheKey, loadPromise);
     return loadPromise;
   }
 
@@ -350,31 +515,203 @@ class WebSoundManager {
     this.playChimeSequence([523.25], [140], 0.12);
   }
 
-  private currentBeastSource: { oscs: OscillatorNode[]; gain: GainNode; stopTimer?: number } | null = null;
+  private currentBeastSource: {
+    beastId: string;
+    kind: 'tap' | 'idle';
+    ended: boolean;
+    stopNodes: Array<{ stop: () => void; disconnect: () => void }>;
+    gain: GainNode;
+    extraNodes: AudioNode[];
+  } | null = null;
+
+  private pickBeastAudioUrl(beastId: string, kind: 'tap' | 'idle'): {
+    url: string;
+    config: BeastSampleConfig;
+    timing: BeastSampleTiming;
+  } | null {
+    if (!Object.prototype.hasOwnProperty.call(BEAST_SAMPLES, beastId)) {
+      return null;
+    }
+    const config = BEAST_SAMPLES[beastId as BeastId];
+    if (kind === 'tap') {
+      return { url: config.tapFile, config, timing: config.tap };
+    }
+    const files = config.idleFiles;
+    if (files.length === 0) return null;
+    if (files.length === 1) {
+      return { url: files[0], config, timing: config.idle };
+    }
+    const prevIdx = this.lastIdleClipIndexByBeast.get(beastId);
+    const candidates = files
+      .map((_, i) => i)
+      .filter((i) => i !== prevIdx);
+    const chosenIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+    this.lastIdleClipIndexByBeast.set(beastId, chosenIdx);
+    return { url: files[chosenIdx], config, timing: config.idle };
+  }
+
+  stopBeastSound(fadeMs = 30, onlyKind?: 'tap' | 'idle', onlyBeastId?: string) {
+    const prev = this.currentBeastSource;
+    if (!prev || prev.ended) return;
+    if (onlyKind && prev.kind !== onlyKind) return;
+    if (onlyBeastId && prev.beastId !== onlyBeastId) return;
+
+    this.currentBeastSource = null;
+    prev.ended = true;
+
+    const ctx = this.ctx;
+    const fadeSec = Math.max(0.01, fadeMs / 1000);
+    try {
+      if (ctx) {
+        const now = ctx.currentTime;
+        const currentGain = Math.max(0.0001, prev.gain.gain.value);
+        prev.gain.gain.cancelScheduledValues(now);
+        prev.gain.gain.setValueAtTime(currentGain, now);
+        prev.gain.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+      }
+      const timerId = window.setTimeout(() => {
+        this.pendingBeastStopTimers.delete(timerId);
+        prev.stopNodes.forEach((node) => {
+          try {
+            node.stop();
+          } catch {
+            // Ignore already stopped source/oscillator
+          }
+          try {
+            node.disconnect();
+          } catch {
+            // Ignore already disconnected node
+          }
+        });
+        prev.extraNodes.forEach((node) => {
+          try {
+            node.disconnect();
+          } catch {
+            // Ignore already disconnected node
+          }
+        });
+        try {
+          prev.gain.disconnect();
+        } catch {
+          // Ignore already disconnected node
+        }
+      }, fadeMs + 8);
+      this.pendingBeastStopTimers.add(timerId);
+    } catch {
+      // Ignore Web Audio cleanup errors
+    }
+  }
+
+  disposeBeastAudio() {
+    this.stopBeastSound(0);
+    this.pendingBeastStopTimers.forEach((id) => window.clearTimeout(id));
+    this.pendingBeastStopTimers.clear();
+  }
 
   playBeastSound(beastId: string, kind: 'tap' | 'idle') {
     if (!this.enabled) return;
-    const ctx = this.getContext();
-    if (!ctx) return;
+    // Never create or resume AudioContext from an idle timer or when context is still locked (G5)
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
 
-    if (this.currentBeastSource) {
-      try {
-        const prev = this.currentBeastSource;
-        if (prev.stopTimer !== undefined) {
-          window.clearTimeout(prev.stopTimer);
-        }
-        const now = ctx.currentTime;
-        prev.gain.gain.setValueAtTime(prev.gain.gain.value, now);
-        prev.gain.gain.linearRampToValueAtTime(0.001, now + 0.03);
-        prev.stopTimer = window.setTimeout(() => {
-          prev.oscs.forEach((o) => {
-            try { o.stop(); } catch {}
-          });
-        }, 35);
-      } catch {}
-      this.currentBeastSource = null;
+    // A tap sound always wins over an idle sound; an idle sound never interrupts a playing tap sound.
+    if (
+      kind === 'idle' &&
+      this.currentBeastSource &&
+      !this.currentBeastSource.ended &&
+      this.currentBeastSource.kind === 'tap'
+    ) {
+      return;
     }
 
+    // Only one beast sound at a time: fade previous out in ~30 ms
+    this.stopBeastSound(30);
+
+    const picked = this.pickBeastAudioUrl(beastId, kind);
+    if (picked) {
+      const { url, config, timing } = picked;
+      const buffer = this.audioBuffers.get(url);
+      if (buffer) {
+        try {
+          const now = ctx.currentTime;
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+
+          const finalRate =
+            kind === 'tap'
+              ? config.playbackRate * (0.97 + Math.random() * 0.07)
+              : config.playbackRate;
+
+          if (kind === 'tap') {
+            // Subtle 50ms upward boing pitch glide at tap start
+            source.playbackRate.setValueAtTime(finalRate * 0.9, now);
+            source.playbackRate.linearRampToValueAtTime(finalRate, now + 0.05);
+          } else {
+            source.playbackRate.setValueAtTime(finalRate, now);
+          }
+
+          const boostGain = ctx.createGain();
+          boostGain.gain.setValueAtTime(timing.gain * BEAST_VOLUME_BOOST, now);
+
+          const fadeGain = ctx.createGain();
+          fadeGain.gain.setValueAtTime(1.0, now);
+
+          source.connect(boostGain);
+          boostGain.connect(fadeGain);
+          fadeGain.connect(this.getBeastDestination(ctx));
+
+          const playbackHandle = {
+            beastId,
+            kind,
+            ended: false,
+            stopNodes: [source],
+            gain: fadeGain,
+            extraNodes: [boostGain] as AudioNode[],
+          };
+          this.currentBeastSource = playbackHandle;
+
+          source.onended = () => {
+            playbackHandle.ended = true;
+            if (this.currentBeastSource === playbackHandle) {
+              this.currentBeastSource = null;
+            }
+            try {
+              source.disconnect();
+              boostGain.disconnect();
+              fadeGain.disconnect();
+            } catch {
+              // Ignore already disconnected nodes
+            }
+          };
+
+          const playDur = Math.min(buffer.duration, timing.cutSec);
+          source.start(now, 0, playDur);
+          return;
+        } catch {
+          if (!this.warnedFallbackUrls.has(url)) {
+            this.warnedFallbackUrls.add(url);
+            console.warn(`[sound] Gagal memutar audio hewan (${url}), beralih ke suara sintesis.`);
+          }
+        }
+      } else {
+        const state = this.audioLoadStates[url] ?? 'idle';
+        if (state === 'idle') {
+          void this.loadAudioBufferByUrl(url, url, true);
+        } else if (state === 'fallback' && !this.warnedFallbackUrls.has(url)) {
+          this.warnedFallbackUrls.add(url);
+          console.warn(`[sound] Audio hewan tidak tersedia (${url}), beralih ke suara sintesis.`);
+        }
+      }
+    }
+
+    this.playSynthesizedBeastFallback(ctx, beastId, kind);
+  }
+
+  private playSynthesizedBeastFallback(
+    ctx: AudioContext,
+    beastId: string,
+    kind: 'tap' | 'idle'
+  ) {
     const now = ctx.currentTime;
     const masterGain = ctx.createGain();
     const vol = (kind === 'idle' ? 0.07 : 0.12) * BEAST_VOLUME_BOOST;
@@ -382,8 +719,16 @@ class WebSoundManager {
     masterGain.gain.linearRampToValueAtTime(1.0, now + 0.015);
     masterGain.connect(this.getBeastDestination(ctx));
     const oscs: OscillatorNode[] = [];
+    const toneGains: GainNode[] = [];
+    let maxEndSec = 0;
 
-    const addTone = (freq: number, startSec: number, durSec: number, type: OscillatorType = 'triangle', gainFactor = 1.0) => {
+    const addTone = (
+      freq: number,
+      startSec: number,
+      durSec: number,
+      type: OscillatorType = 'triangle',
+      gainFactor = 1.0
+    ) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = type;
@@ -396,6 +741,8 @@ class WebSoundManager {
       osc.start(now + startSec);
       osc.stop(now + startSec + durSec + 0.01);
       oscs.push(osc);
+      toneGains.push(g);
+      maxEndSec = Math.max(maxEndSec, startSec + durSec + 0.02);
     };
 
     if (kind === 'tap') {
@@ -461,7 +808,9 @@ class WebSoundManager {
           [587.33, 739.99, 880, 1174.66].forEach((f, i) => addTone(f, i * 0.3, 0.3, 'sine', 0.8));
           break;
         case 'dragon':
-          [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, i) => addTone(f, i * 0.25, 0.35, 'triangle', 0.8));
+          [523.25, 659.25, 783.99, 987.77, 1318.51].forEach((f, i) =>
+            addTone(f, i * 0.25, 0.35, 'triangle', 0.8)
+          );
           break;
         default:
           addTone(650, 0, 0.5, 'sine', 0.8);
@@ -469,7 +818,23 @@ class WebSoundManager {
       }
     }
 
-    this.currentBeastSource = { oscs, gain: masterGain };
+    const playbackHandle = {
+      beastId,
+      kind,
+      ended: false,
+      stopNodes: oscs,
+      gain: masterGain,
+      extraNodes: toneGains as AudioNode[],
+    };
+    this.currentBeastSource = playbackHandle;
+    const endTimer = window.setTimeout(() => {
+      this.pendingBeastStopTimers.delete(endTimer);
+      playbackHandle.ended = true;
+      if (this.currentBeastSource === playbackHandle) {
+        this.currentBeastSource = null;
+      }
+    }, Math.ceil(maxEndSec * 1000));
+    this.pendingBeastStopTimers.add(endTimer);
   }
 }
 

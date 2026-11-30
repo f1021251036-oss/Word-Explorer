@@ -100,6 +100,7 @@ export const BeastStageCanvas = forwardRef<BeastStageCanvasRef, BeastStageCanvas
 
     void beastRendererManager
       .mount(canvas, beastId, {
+        variant,
         locked,
         interactive,
         sizePx: resolvedSize,
@@ -125,7 +126,7 @@ export const BeastStageCanvas = forwardRef<BeastStageCanvasRef, BeastStageCanvas
         handleRef.current = null;
       }
     };
-  }, [beastId, interactive, locked, reducedMotion, resolvedSize, useLive3D]);
+  }, [beastId, interactive, locked, reducedMotion, resolvedSize, useLive3D, variant]);
 
   // Trigger equip celebration sparkle when selected
   useEffect(() => {
