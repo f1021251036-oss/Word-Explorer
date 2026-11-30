@@ -7,6 +7,8 @@ import { MapScreen } from './screens/MapScreen';
 import { useExplorerStore } from './state/useExplorerStore';
 import { getActiveLenis, useLenisManager } from './utils/lenisScroll';
 import { ROUTE_TRANSITION } from './utils/motionPresets';
+import { useMotion } from './ui/motion/motionPolicy';
+import { MotionDebugPanel } from './dev/MotionDebugPanel';
 import {
   consumeLastNavigationMode,
   getSavedScrollForCurrentEntry,
@@ -59,7 +61,8 @@ export function App() {
     typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/';
   const prevPathnameRef = useRef<string>(currentPathname);
 
-  useLenisManager(store.reducedMotion);
+  const motion = useMotion();
+  useLenisManager();
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -496,10 +499,11 @@ export function App() {
 
   return (
     <UiLangProvider lang={uiLang}>
-      <MotionConfig reducedMotion={store.reducedMotion ? 'always' : 'user'}>
+      <MotionConfig reducedMotion={motion.reduced ? 'always' : 'user'}>
         <LazyMotion features={domAnimation} strict>
           <div className="app-root" {...accessibilityAttrs}>
             {renderScreenBody()}
+            <MotionDebugPanel />
           </div>
         </LazyMotion>
       </MotionConfig>

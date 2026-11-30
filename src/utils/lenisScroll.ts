@@ -35,7 +35,7 @@ const LENIS_PREVENT_SELECTOR = [
  * Initializes a single root Lenis smooth-scroll instance for desktop pointers
  * when reduced motion is off. Touch devices and reduced-motion users keep native scroll.
  */
-export function useLenisManager(appReducedMotion: boolean): void {
+export function useLenisManager(appReducedMotion = false): void {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 

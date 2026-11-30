@@ -27,6 +27,7 @@ import {
   type SeasonPreference,
   type SeasonThemeConfig,
 } from '../utils/seasonTheme';
+import { useMotion } from '../ui/motion/motionPolicy';
 
 interface SettingsScreenProps {
   profile: UserProfile | null;
@@ -68,6 +69,9 @@ export function SettingsScreen({
   onLogout,
 }: SettingsScreenProps) {
   const { t, lang } = useT();
+  const motion = useMotion();
+  void reducedMotion;
+  void onToggleReducedMotion;
   const localizedSeasonTheme = getLocalizedSeasonConfig(seasonTheme, lang);
   const localizedSeasonOptions = getLocalizedSeasonOptions(SEASON_OPTIONS, lang);
   const localizedActiveSeasonLabel = getLocalizedSeasonConfig(
@@ -158,19 +162,37 @@ export function SettingsScreen({
             </button>
           </div>
 
-          <div className="settings-row">
-            <div>
-              <strong className="settings-item-title">{t('settings.reducedMotionTitle')}</strong>
-              <p className="settings-item-desc">{t('settings.reducedMotionDesc')}</p>
+          <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+              <div>
+                <strong className="settings-item-title">{t('settings.motionTitle')}</strong>
+                <p className="settings-item-desc" style={{ marginTop: '2px' }}>{t('settings.motionDesc')}</p>
+              </div>
             </div>
-            <button
-              type="button"
-              className={`btn ${reducedMotion ? 'btn--primary' : 'btn--secondary'}`}
-              onClick={onToggleReducedMotion}
-              aria-pressed={reducedMotion}
-            >
-              <span>{reducedMotion ? t('common.active') : t('settings.standard')}</span>
-            </button>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }} role="radiogroup" aria-label={t('settings.motionTitle')}>
+              {(['on', 'auto', 'off'] as const).map((m) => {
+                const active = motion.mode === m;
+                const label = m === 'on' ? t('settings.motionOn') : m === 'auto' ? t('settings.motionAuto') : t('settings.motionOff');
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`btn ${active ? 'btn--primary' : 'btn--secondary'}`}
+                    style={{ flex: 1, minWidth: '90px', minHeight: '40px' }}
+                    onClick={() => motion.setMode(m)}
+                  >
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {motion.mode === 'on' && motion.systemReduced && (
+              <p style={{ fontSize: '0.82rem', color: 'var(--color-primary-dark, #2b5420)', fontStyle: 'italic', margin: '2px 0 0' }}>
+                ℹ️ {t('settings.motionSystemOverrideNote')}
+              </p>
+            )}
           </div>
         </ParchmentDossierCard>
 

@@ -6,14 +6,10 @@ export const DRAG_RETURN_MS = 250;
 export const FLIP_SORT_MS = 180;
 export const FLIP_LETTER_FLIGHT_MS = 220;
 
+import { getMotion } from '../motion/motionPolicy';
+
 export function prefersSystemReducedMotion(): boolean {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
-    return true;
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-  return false;
+  return getMotion().reduced;
 }
 
 export interface DropTargetCandidate {

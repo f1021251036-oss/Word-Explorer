@@ -26,14 +26,10 @@ export interface FlipCardProps {
   onTap?: () => void;
 }
 
+import { getMotion } from './motion/motionPolicy';
+
 function prefersSystemReducedMotion(): boolean {
-  if (typeof document !== 'undefined' && document.documentElement.dataset.reducedMotion === 'true') {
-    return true;
-  }
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-  return false;
+  return getMotion().reduced;
 }
 
 export function FlipCard({

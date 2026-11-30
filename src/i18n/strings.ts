@@ -356,6 +356,14 @@ const ID_STRINGS = {
   'settings.reducedMotionTitle': 'Kurangi Animasi Gerak',
   'settings.reducedMotionDesc':
     'Menonaktifkan animasi transisi & pin bergerak agar lebih tenang di layar.',
+  'settings.motionTitle': 'Mode Animasi',
+  'settings.motionDesc':
+    'Pilih perilaku animasi: Hidup (selalu animasi penuh), Ikuti HP (mengikuti sistem kurangi gerakan), atau Mati.',
+  'settings.motionOn': 'Hidup',
+  'settings.motionAuto': 'Ikuti HP',
+  'settings.motionOff': 'Mati',
+  'settings.motionSystemOverrideNote':
+    'HP kamu meminta gerakan dikurangi, tapi animasi tetap hidup karena pengaturan ini.',
   'settings.seasonSection': 'Tema Musiman & Dekorasi Peta',
   'settings.seasonDescPrefix': 'Palet aktif saat ini:',
   'settings.seasonAutoNote': 'Otomatis sesuai kalender',
@@ -850,6 +858,14 @@ const EN_STRINGS: Record<I18nKey, string> = {
   'settings.reducedMotionTitle': 'Reduce Motion',
   'settings.reducedMotionDesc':
     'Replaces big motion transitions and sliding effects with gentle fades.',
+  'settings.motionTitle': 'Animation Mode',
+  'settings.motionDesc':
+    'Choose animation behavior: On (always animate fully), Auto (follows system reduce motion), or Off.',
+  'settings.motionOn': 'On',
+  'settings.motionAuto': 'Auto',
+  'settings.motionOff': 'Off',
+  'settings.motionSystemOverrideNote':
+    'Your phone requested reduced motion, but animations remain enabled because of this setting.',
   'settings.seasonSection': 'Seasonal Theme & Map Decor',
   'settings.seasonDescPrefix': 'Active theme:',
   'settings.seasonAutoNote': 'Automatic by calendar',
