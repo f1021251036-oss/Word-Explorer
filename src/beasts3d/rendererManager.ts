@@ -886,7 +886,7 @@ class BeastRendererManager {
           if ('requestIdleCallback' in window) {
             (window as unknown as { requestIdleCallback: (cb: () => void) => void }).requestIdleCallback(scheduleNext);
           } else {
-            window.setTimeout(scheduleNext, 200);
+            (window as unknown as Window).setTimeout(scheduleNext, 200);
           }
         }
       });
@@ -895,7 +895,7 @@ class BeastRendererManager {
     if ('requestIdleCallback' in window) {
       (window as unknown as { requestIdleCallback: (cb: () => void) => void }).requestIdleCallback(scheduleNext);
     } else {
-      window.setTimeout(scheduleNext, 250);
+      (window as unknown as Window).setTimeout(scheduleNext, 250);
     }
   }
 }

@@ -171,33 +171,12 @@ export function App() {
       <div className="app-root" {...accessibilityAttrs}>
         <AuthScreen
           mode={store.authMode}
-          email={store.authEmail}
-          password={store.authPassword}
-          displayName={store.authDisplayName}
-          verificationCode={store.authVerificationCode}
-          activeVerificationEmail={store.activeVerificationEmail}
-          sentCode={store.activeSentCode}
-          resendCooldownSeconds={store.resendCooldownSeconds}
           error={store.authError}
           successMessage={store.authSuccessMessage}
           isLoading={store.isAuthLoading}
           backendStatus={store.backendStatus}
           googleWebClientId={store.googleWebClientId}
           showBackendDialog={store.showBackendStatusDialog}
-          onModeChange={(nextMode) => {
-            store.setAuthError(null);
-            store.setAuthSuccessMessage(null);
-            store.setAuthMode(nextMode);
-          }}
-          onEmailChange={store.setAuthEmail}
-          onPasswordChange={store.setAuthPassword}
-          onDisplayNameChange={store.setAuthDisplayName}
-          onVerificationCodeChange={store.setAuthVerificationCode}
-          onLogin={store.login}
-          onRegister={store.register}
-          onResetPassword={store.resetPassword}
-          onVerifyCode={store.verifyEmailCode}
-          onResendCode={store.resendVerificationCode}
           onGoogleSignIn={store.signInWithGoogle}
           onGoogleCredential={store.verifyGoogleCredential}
           onQuickDemo={store.quickDemoLogin}

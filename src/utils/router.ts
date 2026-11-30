@@ -48,9 +48,6 @@ export function parseUrlToRoute(rawPathname: string, rawSearch = ''): AppRoute {
   }
 
   if (pathname === '/login') return { kind: 'auth', mode: 'login' };
-  if (pathname === '/register') return { kind: 'auth', mode: 'register' };
-  if (pathname === '/verify') return { kind: 'auth', mode: 'verify' };
-  if (pathname === '/forgot') return { kind: 'auth', mode: 'forgot' };
 
   if (pathname === '/onboarding') return { kind: 'onboarding' };
   if (pathname === '/questionnaire') return { kind: 'questionnaire' };
@@ -86,9 +83,6 @@ export function buildUrlForRoute(route: AppRoute): string {
     case 'root':
       return '/';
     case 'auth':
-      if (route.mode === 'register') return '/register';
-      if (route.mode === 'verify') return '/verify';
-      if (route.mode === 'forgot') return '/forgot';
       return '/login';
     case 'onboarding':
       return '/onboarding';
@@ -111,9 +105,6 @@ export function buildUrlForRoute(route: AppRoute): string {
 export function getDocumentTitleForRoute(route: AppRoute): string {
   switch (route.kind) {
     case 'auth':
-      if (route.mode === 'register') return 'Daftar Akun — Word Explorer';
-      if (route.mode === 'verify') return 'Verifikasi Email — Word Explorer';
-      if (route.mode === 'forgot') return 'Pulihkan Sandi — Word Explorer';
       return 'Masuk — Word Explorer';
     case 'onboarding':
       return 'Selamat Datang — Word Explorer';

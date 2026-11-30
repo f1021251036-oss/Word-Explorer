@@ -137,12 +137,6 @@ export interface RegisteredAccount {
 export interface BackendConfigStatus {
   googleOAuthClientIdConfigured: boolean;
   googleOAuthClientIdPreview?: string;
-  smtpConfigured: boolean;
-  smtpHost?: string;
-  smtpPort?: number;
-  smtpSenderEmail?: string;
-  otpAlgorithm: string;
-  accountLinkingStatus: string;
   dailyLimitStatus: string;
 }
 
@@ -182,7 +176,7 @@ export interface QuizUiState {
   isLevelCompleted: boolean;
 }
 
-export type AuthScreenMode = 'login' | 'register' | 'forgot' | 'verify';
+export type AuthScreenMode = 'login';
 export type AppScreen =
   | 'auth'
   | 'onboarding'

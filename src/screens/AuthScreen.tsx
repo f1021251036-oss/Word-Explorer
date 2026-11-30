@@ -1,43 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import {
   CheckmarkIcon,
   CompassIcon,
-  EyeIcon,
-  EyeOffIcon,
-  LockIcon,
-  MailIcon,
-  PinIcon,
   ShieldIcon,
-  UserIcon,
 } from '../components/ExpeditionIcons';
 import type { AuthScreenMode, BackendConfigStatus } from '../data/models';
 
 interface AuthScreenProps {
   mode: AuthScreenMode;
-  email: string;
-  password: string;
-  displayName: string;
-  verificationCode: string;
-  activeVerificationEmail: string;
-  sentCode: string | null;
-  resendCooldownSeconds: number;
   error: string | null;
   successMessage: string | null;
   isLoading: boolean;
   backendStatus: BackendConfigStatus;
   googleWebClientId?: string;
   showBackendDialog: boolean;
-  onModeChange: (mode: AuthScreenMode) => void;
-  onEmailChange: (value: string) => void;
-  onPasswordChange: (value: string) => void;
-  onDisplayNameChange: (value: string) => void;
-  onVerificationCodeChange: (value: string) => void;
-  onLogin: () => void;
-  onRegister: () => void;
-  onResetPassword: () => void;
-  onVerifyCode: () => void;
-  onResendCode: () => void;
   onGoogleSignIn: () => void;
   onGoogleCredential?: (idToken: string) => void;
   onQuickDemo: () => void;
@@ -46,35 +23,17 @@ interface AuthScreenProps {
 
 export function AuthScreen({
   mode,
-  email,
-  password,
-  displayName,
-  verificationCode,
-  activeVerificationEmail,
-  sentCode,
-  resendCooldownSeconds,
   error,
   successMessage,
   isLoading,
   backendStatus,
   googleWebClientId,
   showBackendDialog,
-  onModeChange,
-  onEmailChange,
-  onPasswordChange,
-  onDisplayNameChange,
-  onVerificationCodeChange,
-  onLogin,
-  onRegister,
-  onResetPassword,
-  onVerifyCode,
-  onResendCode,
   onGoogleSignIn,
   onGoogleCredential,
   onQuickDemo,
   onToggleBackendDialog,
 }: AuthScreenProps) {
-  const [passwordVisible, setPasswordVisible] = useState(false);
   const [gisRendered, setGisRendered] = useState(false);
   const gisContainerRef = useRef<HTMLDivElement>(null);
 
@@ -83,10 +42,6 @@ export function AuthScreen({
 
   useEffect(() => {
     if (!googleWebClientId || !onGoogleCredentialRef.current || !gisContainerRef.current) {
-      setGisRendered(false);
-      return;
-    }
-    if (mode !== 'login' && mode !== 'register') {
       setGisRendered(false);
       return;
     }
@@ -159,18 +114,10 @@ export function AuthScreen({
     };
   }, [googleWebClientId, mode]);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (mode === 'login') onLogin();
-    else if (mode === 'register') onRegister();
-    else if (mode === 'forgot') onResetPassword();
-    else onVerifyCode();
-  };
-
   return (
     <div className="auth-page">
       <div className="auth-layout">
-        {/* Left Hero Visual Column (Stacked top banner on mobile/tablet, side panel on desktop) */}
+        {/* Left Hero Visual Column */}
         <section className="auth-hero-card" aria-label="Pengantar Word Explorer">
           <img
             src="/assets/img_login_hero_adventure.jpg"
@@ -193,32 +140,16 @@ export function AuthScreen({
         </section>
 
         {/* Right Form Card */}
-        <section className="auth-form-col" aria-label="Formulir Masuk dan Pendaftaran">
+        <section className="auth-form-col" aria-label="Formulir Masuk Ekspedisi">
           <div className="auth-card">
-            {(mode === 'login' || mode === 'register') && (
-              <div className="auth-tabs" role="tablist" aria-label="Mode akun">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'login'}
-                  className={`auth-tab-btn ${mode === 'login' ? 'is-active' : ''}`}
-                  data-testid="tab_login"
-                  onClick={() => onModeChange('login')}
-                >
-                  Masuk
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  className={`auth-tab-btn ${mode === 'register' ? 'is-active' : ''}`}
-                  data-testid="tab_register"
-                  onClick={() => onModeChange('register')}
-                >
-                  Daftar
-                </button>
-              </div>
-            )}
+            <div className="auth-header-block" style={{ marginBottom: '24px', textAlign: 'center' }}>
+              <h2 className="auth-section-heading" style={{ fontSize: '1.4rem', marginBottom: '8px' }}>
+                Masuk Ekspedisi
+              </h2>
+              <p className="auth-muted-copy" style={{ margin: 0, fontSize: '0.95rem', color: 'var(--color-text-muted-on-paper)' }}>
+                Masuk dengan akun Google untuk menyimpan progres petualanganmu.
+              </p>
+            </div>
 
             {error && (
               <div className="auth-alert auth-alert--error" role="alert">
@@ -231,230 +162,49 @@ export function AuthScreen({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="auth-form">
-              {mode === 'verify' ? (
-                <>
-                  <h2 className="auth-section-heading">Verifikasi Kode OTP Email</h2>
-                  <p className="auth-muted-copy">
-                    Masukkan 6-digit kode OTP yang dikirimkan ke: <strong>{activeVerificationEmail}</strong>
-                  </p>
-
-                  <div className="auth-info-box">
-                    <div className="auth-info-head">
-                      <ShieldIcon size={16} />
-                      <strong>Keamanan OTP SHA-256</strong>
-                    </div>
-                    <ul className="auth-bullet-list">
-                      <li>Berlaku 5 menit sejak dikirim</li>
-                      <li>Maksimal 5 kali percobaan salah</li>
-                      <li>Terikat pada akun kanonikal Word Explorer</li>
-                    </ul>
-                  </div>
-
-                  {!backendStatus.smtpConfigured && sentCode && (
-                    <div className="auth-sandbox-box">
-                      <span className="auth-sandbox-kicker">Sandbox Developer Inspection</span>
-                      <strong>SMTP belum aktif di server. Kode OTP uji: {sentCode}</strong>
-                      <small>Validasi tetap memakai hash &amp; batas kadaluarsa 5 menit.</small>
-                    </div>
-                  )}
-
-                  <label className="auth-field-label" htmlFor="auth-otp-input">
-                    Kode OTP (6-Digit)
-                  </label>
-                  <div className="auth-input-wrap">
-                    <PinIcon size={18} />
-                    <input
-                      id="auth-otp-input"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={verificationCode}
-                      onChange={(e) =>
-                        onVerificationCodeChange(e.target.value.replace(/\D/g, '').slice(0, 6))
-                      }
-                      placeholder="123456"
-                      className="auth-input"
-                      data-testid="auth_verification_code_field"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn btn--primary auth-submit-btn"
-                    disabled={isLoading || verificationCode.length !== 6}
-                    data-testid="verify_code_submit_button"
-                  >
-                    {isLoading ? 'Memverifikasi...' : 'Verifikasi OTP & Masuk'}
-                  </button>
-
-                  <div className="auth-verify-links">
-                    <button
-                      type="button"
-                      className="auth-text-btn"
-                      disabled={resendCooldownSeconds > 0 || isLoading}
-                      onClick={onResendCode}
-                      data-testid="resend_code_button"
-                    >
-                      {resendCooldownSeconds > 0
-                        ? `Kirim Ulang (${resendCooldownSeconds} dtk)`
-                        : 'Kirim Ulang OTP'}
-                    </button>
-                    <button
-                      type="button"
-                      className="auth-text-btn auth-text-btn--gold"
-                      onClick={() => onModeChange('login')}
-                    >
-                      Kembali ke Masuk
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {mode === 'register' && (
-                    <div className="auth-field-group">
-                      <label className="auth-field-label" htmlFor="auth-name-input">
-                        Nama Lengkap Siswa
-                      </label>
-                      <div className="auth-input-wrap">
-                        <UserIcon size={18} />
-                        <input
-                          id="auth-name-input"
-                          type="text"
-                          value={displayName}
-                          onChange={(e) => onDisplayNameChange(e.target.value)}
-                          placeholder="Contoh: Arka Pratama"
-                          className="auth-input"
-                          data-testid="auth_name_field"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="auth-field-group">
-                    <label className="auth-field-label" htmlFor="auth-email-input">
-                      Alamat Email Aktif
-                    </label>
-                    <div className="auth-input-wrap">
-                      <MailIcon size={18} />
-                      <input
-                        id="auth-email-input"
-                        type="email"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => onEmailChange(e.target.value)}
-                        placeholder="nama@gmail.com"
-                        className="auth-input"
-                        data-testid="auth_email_field"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="auth-field-group">
-                    <label className="auth-field-label" htmlFor="auth-password-input">
-                      {mode === 'forgot' ? 'Kata Sandi Baru' : 'Kata Sandi'}
-                    </label>
-                    <div className="auth-input-wrap">
-                      <LockIcon size={18} />
-                      <input
-                        id="auth-password-input"
-                        type={passwordVisible ? 'text' : 'password'}
-                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                        value={password}
-                        onChange={(e) => onPasswordChange(e.target.value)}
-                        placeholder="Minimal 6 karakter"
-                        className="auth-input"
-                        data-testid="auth_password_field"
-                      />
-                      <button
-                        type="button"
-                        className="auth-eye-btn"
-                        aria-label={passwordVisible ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                        onClick={() => setPasswordVisible((v) => !v)}
-                      >
-                        {passwordVisible ? <EyeIcon size={18} /> : <EyeOffIcon size={18} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {mode === 'login' && (
-                    <div className="auth-forgot-row">
-                      <button
-                        type="button"
-                        className="auth-text-btn auth-text-btn--gold"
-                        onClick={() => onModeChange('forgot')}
-                        data-testid="forgot_password_button"
-                      >
-                        Lupa Kata Sandi?
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="btn btn--primary auth-submit-btn"
-                    disabled={isLoading}
-                    data-testid="auth_submit_button"
-                  >
-                    {isLoading
-                      ? 'Memproses...'
-                      : mode === 'login'
-                      ? 'Masuk ke Petualangan'
-                      : mode === 'register'
-                      ? 'Daftar Akun Baru (Kirim OTP)'
-                      : 'Simpan Kata Sandi Baru'}
-                  </button>
-
-                  {mode === 'forgot' && (
-                    <button
-                      type="button"
-                      className="auth-text-btn"
-                      onClick={() => onModeChange('login')}
-                    >
-                      Kembali ke Masuk
-                    </button>
-                  )}
-
-                  <div className="auth-divider">
-                    <span>ATAU</span>
-                  </div>
-
-                  {(mode === 'login' || mode === 'register') && googleWebClientId && (
-                    <div
-                      ref={gisContainerRef}
-                      style={{
-                        display: gisRendered ? 'flex' : 'none',
-                        justifyContent: 'center',
-                        width: '100%',
-                        marginBottom: '4px',
-                      }}
-                    />
-                  )}
-
-                  {!gisRendered && (
-                    <button
-                      type="button"
-                      className="btn auth-google-btn"
-                      onClick={onGoogleSignIn}
-                      data-testid="google_signin_button"
-                    >
-                      <span aria-hidden="true">G</span>
-                      <span>Masuk dengan Google (Akun Kanonikal)</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    className="btn auth-demo-btn"
-                    onClick={onQuickDemo}
-                    data-testid="quick_demo_button"
-                  >
-                    <CompassIcon size={18} />
-                    <span>Jelajahi Demo (Arka Explorer)</span>
-                  </button>
-                </>
+            <div className="auth-form" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {googleWebClientId && (
+                <div
+                  ref={gisContainerRef}
+                  style={{
+                    display: gisRendered ? 'flex' : 'none',
+                    justifyContent: 'center',
+                    width: '100%',
+                    minHeight: '44px',
+                  }}
+                />
               )}
-            </form>
+
+              {(!gisRendered || isLoading) && (
+                <button
+                  type="button"
+                  className="btn auth-google-btn"
+                  onClick={onGoogleSignIn}
+                  disabled={isLoading}
+                  data-testid="google_signin_button"
+                  style={{ minHeight: '48px', fontSize: '1rem', fontWeight: 600 }}
+                >
+                  <span aria-hidden="true" style={{ fontSize: '1.2rem', marginRight: '8px' }}>G</span>
+                  <span>{isLoading ? 'Memproses Masuk...' : 'Masuk dengan Google'}</span>
+                </button>
+              )}
+
+              <div className="auth-divider">
+                <span>ATAU</span>
+              </div>
+
+              <button
+                type="button"
+                className="btn auth-demo-btn"
+                onClick={onQuickDemo}
+                disabled={isLoading}
+                data-testid="quick_demo_button"
+                style={{ minHeight: '48px', fontSize: '1rem' }}
+              >
+                <CompassIcon size={18} />
+                <span>Jelajahi Demo (Arka Explorer)</span>
+              </button>
+            </div>
           </div>
 
           <button
@@ -480,7 +230,7 @@ export function AuthScreen({
           maxWidthPx={600}
         >
           <p style={{ marginTop: 0, color: 'var(--color-text-muted-on-paper)', fontSize: '0.88rem' }}>
-            Keterbukaan status layanan autentikasi, pengiriman email OTP, dan batasan harian pada versi web:
+            Keterbukaan status layanan autentikasi Google dan batasan harian pada versi web:
           </p>
           <div className="backend-status-list">
             <StatusRow
@@ -491,25 +241,6 @@ export function AuthScreen({
                   ? `Terkonfigurasi (${backendStatus.googleOAuthClientIdPreview ?? 'Server siap'}...)`
                   : 'Isi VITE_GOOGLE_WEB_CLIENT_ID & GOOGLE_WEB_CLIENT_ID di environment server.'
               }
-            />
-            <StatusRow
-              title="Layanan Email Transaksional (SMTP)"
-              active={backendStatus.smtpConfigured}
-              details={
-                backendStatus.smtpConfigured
-                  ? 'Aktif di server backend (/api/auth/otp/send). Kredensial terlindung di server.'
-                  : 'Isi SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD di environment server (/server).'
-              }
-            />
-            <StatusRow
-              title="Validasi OTP Enkripsi"
-              active
-              details={backendStatus.otpAlgorithm}
-            />
-            <StatusRow
-              title="Penautan Akun Kanonikal"
-              active
-              details={backendStatus.accountLinkingStatus}
             />
             <StatusRow
               title="Batas Petualangan Harian"

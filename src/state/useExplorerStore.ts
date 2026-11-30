@@ -359,33 +359,18 @@ export function useExplorerStore() {
   });
 
   // Auth states
-  const [authMode, setAuthMode] = useState<AuthScreenMode>(() => {
-    if (typeof window !== 'undefined') {
-      const parsed = parseUrlToRoute(window.location.pathname, window.location.search);
-      if (parsed.kind === 'auth' && parsed.mode !== 'verify') return parsed.mode;
-    }
-    return 'login';
-  });
+  const [authMode, setAuthMode] = useState<AuthScreenMode>('login');
   const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authDisplayName, setAuthDisplayName] = useState('');
-  const [authVerificationCode, setAuthVerificationCode] = useState('');
-  const [activeVerificationEmail, setActiveVerificationEmail] = useState('');
-  const [activeSentCode, setActiveSentCode] = useState<string | null>(null);
-  const [resendCooldownSeconds, setResendCooldownSeconds] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccessMessage, setAuthSuccessMessage] = useState<string | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [showBackendStatusDialog, setShowBackendStatusDialog] = useState(false);
-  const [otpSource, setOtpSource] = useState<'server' | 'local'>('local');
   const [serverHealth, setServerHealth] = useState<{
     reachable: boolean;
-    smtpConfigured: boolean;
     googleOAuthConfigured: boolean;
     googleWebClientId?: string;
   }>({
     reachable: false,
-    smtpConfigured: false,
     googleOAuthConfigured: false,
   });
 
@@ -397,7 +382,6 @@ export function useExplorerStore() {
         (
           data: {
             ok?: boolean;
-            smtpConfigured?: boolean;
             googleOAuthConfigured?: boolean;
             googleWebClientId?: string;
           } | null
@@ -405,7 +389,6 @@ export function useExplorerStore() {
           if (data?.ok) {
             setServerHealth({
               reachable: true,
-              smtpConfigured: Boolean(data.smtpConfigured),
               googleOAuthConfigured: Boolean(data.googleOAuthConfigured),
               googleWebClientId:
                 typeof data.googleWebClientId === 'string'
@@ -433,23 +416,11 @@ export function useExplorerStore() {
     return {
       googleOAuthClientIdConfigured: configured,
       googleOAuthClientIdPreview: googleWebClientId ? googleWebClientId.slice(0, 14) : undefined,
-      smtpConfigured: serverHealth.smtpConfigured,
-      otpAlgorithm: serverHealth.reachable
-        ? 'HMAC-SHA256 Server + TTL 5 menit + maks 5 percobaan salah'
-        : 'SHA-256 Digest + 5 menit kadaluarsa + maks 5 percobaan salah (Sandbox Lokal)',
-      accountLinkingStatus: 'Penautan kanonikal berdasarkan email aktif (Google + OTP Email)',
       dailyLimitStatus: `Batas ketat ${DAILY_LEVEL_LIMIT} level baru per hari (reset 00:00 waktu lokal)`,
     };
-  }, [googleWebClientId, serverHealth]);
+  }, [googleWebClientId, serverHealth.googleOAuthConfigured]);
 
-  // Cooldown timer for OTP resend
-  useEffect(() => {
-    if (resendCooldownSeconds <= 0) return undefined;
-    const id = window.setInterval(() => {
-      setResendCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [resendCooldownSeconds]);
+
 
   // Calendar date watcher (checks once per minute and on focus/visibility without per-second global re-renders)
   const [currentIsoDate, setCurrentIsoDate] = useState<string>(() => getTodayIsoDate());
@@ -745,319 +716,6 @@ export function useExplorerStore() {
     enterAuthenticatedUser('demo_arka_explorer', true);
   }, [enterAuthenticatedUser]);
 
-  const dispatchOtpChallenge = useCallback(
-    async (
-      email: string,
-      purpose: 'register' | 'login' | 'resend'
-    ): Promise<
-      | { ok: true; source: 'server'; delivery: 'smtp' | 'sandbox'; sandboxCode: string | null }
-      | { ok: true; source: 'local'; otp: string; otpHash: string; expiresAt: number }
-      | { ok: false; error: string }
-    > => {
-      try {
-        const response = await fetch(getApiUrl('/api/auth/otp/send'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, purpose }),
-        });
-        const payload = (await response.json().catch(() => null)) as {
-          ok?: boolean;
-          delivery?: 'smtp' | 'sandbox';
-          sandboxCode?: string;
-          error?: string;
-        } | null;
-
-        if (!response.ok || !payload?.ok) {
-          return {
-            ok: false,
-            error: payload?.error ?? 'Gagal mengirim kode OTP dari server.',
-          };
-        }
-        return {
-          ok: true,
-          source: 'server',
-          delivery: payload.delivery ?? 'smtp',
-          sandboxCode: payload.delivery === 'sandbox' ? payload.sandboxCode ?? null : null,
-        };
-      } catch {
-        // Fallback when backend /server is not running alongside static frontend
-        const otp = String(Math.floor(100000 + Math.random() * 900000));
-        const otpHash = await sha256Hex(`${email}::${otp}`);
-        const expiresAt = Date.now() + 5 * 60 * 1000;
-        return { ok: true, source: 'local', otp, otpHash, expiresAt };
-      }
-    },
-    []
-  );
-
-  const login = useCallback(async () => {
-    const email = authEmail.trim().toLowerCase();
-    const password = authPassword;
-    if (!email || !password) {
-      setAuthError('Harap masukkan email dan kata sandi.');
-      return;
-    }
-    setIsAuthLoading(true);
-    setAuthError(null);
-    setAuthSuccessMessage(null);
-
-    const account = root.accounts[email];
-    if (!account) {
-      setIsAuthLoading(false);
-      setAuthError('Akun tidak ditemukan. Silakan daftar akun baru atau gunakan Demo.');
-      return;
-    }
-
-    const passHash = await sha256Hex(`${email}::${password}`);
-    if (account.passwordHash !== passHash) {
-      setIsAuthLoading(false);
-      setAuthError('Kata sandi tidak sesuai.');
-      return;
-    }
-
-    if (!account.isEmailVerified) {
-      const challenge = await dispatchOtpChallenge(email, 'login');
-      if (!challenge.ok) {
-        setIsAuthLoading(false);
-        setAuthError(challenge.error);
-        return;
-      }
-      if (challenge.source === 'server') {
-        setOtpSource('server');
-        setActiveSentCode(challenge.sandboxCode);
-      } else {
-        setOtpSource('local');
-        setRoot((prev) => ({
-          ...prev,
-          accounts: {
-            ...prev.accounts,
-            [email]: {
-              ...account,
-              otpHash: challenge.otpHash,
-              otpExpiresAt: challenge.expiresAt,
-              otpFailedAttempts: 0,
-            },
-          },
-        }));
-        setActiveSentCode(challenge.otp);
-      }
-      setActiveVerificationEmail(email);
-      setResendCooldownSeconds(60);
-      setAuthMode('verify');
-      navigateBrowserUrl('/verify', false);
-      setAuthError('Akun belum diverifikasi. Kode OTP baru telah dikirimkan.');
-      setIsAuthLoading(false);
-      return;
-    }
-
-    const userData = root.userData[account.id];
-    setRoot((prev) => ({ ...prev, activeUserId: account.id }));
-    setIsAuthLoading(false);
-    enterAuthenticatedUser(account.id, userData?.profile.onboardingCompleted ?? false);
-  }, [authEmail, authPassword, dispatchOtpChallenge, enterAuthenticatedUser, root.accounts, root.userData]);
-
-  const register = useCallback(async () => {
-    const email = authEmail.trim().toLowerCase();
-    const password = authPassword;
-    const name = authDisplayName.trim();
-    if (!email || !password || !name) {
-      setAuthError('Harap lengkapi semua kolom pendaftaran.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthError('Format email tidak valid. Masukkan alamat email aktif.');
-      return;
-    }
-    if (password.length < 6) {
-      setAuthError('Kata sandi minimal harus 6 karakter.');
-      return;
-    }
-    if (root.accounts[email]) {
-      setAuthError('Email sudah terdaftar. Silakan masuk atau gunakan email lain.');
-      return;
-    }
-
-    setIsAuthLoading(true);
-    setAuthError(null);
-    const id = `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-    const passwordHash = await sha256Hex(`${email}::${password}`);
-    const challenge = await dispatchOtpChallenge(email, 'register');
-    if (!challenge.ok) {
-      setIsAuthLoading(false);
-      setAuthError(challenge.error);
-      return;
-    }
-
-    const newAccount: RegisteredAccount = {
-      id,
-      email,
-      displayName: name,
-      passwordHash,
-      isEmailVerified: false,
-      otpHash: challenge.source === 'local' ? challenge.otpHash : undefined,
-      otpExpiresAt: challenge.source === 'local' ? challenge.expiresAt : undefined,
-      otpFailedAttempts: 0,
-    };
-
-    const todayIso = getTodayIsoDate();
-    setRoot((prev) => ({
-      ...prev,
-      accounts: { ...prev.accounts, [email]: newAccount },
-      userData: { ...prev.userData, [id]: createBlankUserData(newAccount, todayIso) },
-    }));
-
-    setOtpSource(challenge.source);
-    setActiveVerificationEmail(email);
-    setActiveSentCode(challenge.source === 'server' ? challenge.sandboxCode : challenge.otp);
-    setAuthVerificationCode('');
-    setResendCooldownSeconds(60);
-    setAuthSuccessMessage(
-      challenge.source === 'server' && challenge.delivery === 'smtp'
-        ? `Kode OTP 6-digit telah dikirim ke email ${email} (berlaku 5 menit).`
-        : `Kode OTP 6-digit berhasil dibuat untuk ${email} (berlaku 5 menit).`
-    );
-    setAuthMode('verify');
-    navigateBrowserUrl('/verify', false);
-    setIsAuthLoading(false);
-  }, [authDisplayName, authEmail, authPassword, dispatchOtpChallenge, root.accounts]);
-
-  const verifyEmailCode = useCallback(async () => {
-    const email = activeVerificationEmail.trim().toLowerCase();
-    const code = authVerificationCode.trim();
-    if (!email || code.length !== 6) {
-      setAuthError('Harap masukkan kode OTP 6-digit.');
-      return;
-    }
-    const account = root.accounts[email];
-    if (!account) {
-      setAuthError('Sesi verifikasi tidak ditemukan.');
-      return;
-    }
-
-    setIsAuthLoading(true);
-    if (otpSource === 'server') {
-      try {
-        const res = await fetch(getApiUrl('/api/auth/otp/verify'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, code }),
-        });
-        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-        if (!res.ok || !data?.ok) {
-          setAuthError(data?.error ?? 'Kode OTP tidak cocok.');
-          setIsAuthLoading(false);
-          return;
-        }
-      } catch {
-        setAuthError('Gagal terhubung ke server verifikasi OTP.');
-        setIsAuthLoading(false);
-        return;
-      }
-    } else {
-      if ((account.otpFailedAttempts ?? 0) >= 5) {
-        setAuthError('Terlalu banyak percobaan gagal (maks 5x). Kirim ulang kode OTP baru.');
-        setIsAuthLoading(false);
-        return;
-      }
-      if (!account.otpExpiresAt || Date.now() > account.otpExpiresAt) {
-        setAuthError('Kode OTP telah kadaluarsa (> 5 menit). Silakan kirim ulang kode.');
-        setIsAuthLoading(false);
-        return;
-      }
-      const inputHash = await sha256Hex(`${email}::${code}`);
-      if (inputHash !== account.otpHash) {
-        const nextAttempts = (account.otpFailedAttempts ?? 0) + 1;
-        setRoot((prev) => ({
-          ...prev,
-          accounts: {
-            ...prev.accounts,
-            [email]: { ...account, otpFailedAttempts: nextAttempts },
-          },
-        }));
-        setAuthError(`Kode OTP tidak cocok (${nextAttempts}/5 percobaan gagal).`);
-        setIsAuthLoading(false);
-        return;
-      }
-    }
-
-    const verifiedAccount: RegisteredAccount = {
-      ...account,
-      isEmailVerified: true,
-      otpHash: undefined,
-      otpExpiresAt: undefined,
-      otpFailedAttempts: 0,
-    };
-    const onboardingCompleted = root.userData[account.id]?.profile.onboardingCompleted ?? false;
-    setRoot((prev) => ({
-      ...prev,
-      activeUserId: account.id,
-      accounts: { ...prev.accounts, [email]: verifiedAccount },
-    }));
-    setAuthSuccessMessage(`Akun berhasil diverifikasi! Selamat datang, ${account.displayName}.`);
-    setIsAuthLoading(false);
-    enterAuthenticatedUser(account.id, onboardingCompleted);
-  }, [activeVerificationEmail, authVerificationCode, enterAuthenticatedUser, otpSource, root.accounts, root.userData]);
-
-  const resendVerificationCode = useCallback(async () => {
-    const email = activeVerificationEmail.trim().toLowerCase();
-    if (!email || resendCooldownSeconds > 0) return;
-    const account = root.accounts[email];
-    if (!account) return;
-    setIsAuthLoading(true);
-    const challenge = await dispatchOtpChallenge(email, 'resend');
-    if (!challenge.ok) {
-      setIsAuthLoading(false);
-      setAuthError(challenge.error);
-      return;
-    }
-    if (challenge.source === 'server') {
-      setOtpSource('server');
-      setActiveSentCode(challenge.sandboxCode);
-    } else {
-      setOtpSource('local');
-      setRoot((prev) => ({
-        ...prev,
-        accounts: {
-          ...prev.accounts,
-          [email]: {
-            ...account,
-            otpHash: challenge.otpHash,
-            otpExpiresAt: challenge.expiresAt,
-            otpFailedAttempts: 0,
-          },
-        },
-      }));
-      setActiveSentCode(challenge.otp);
-    }
-    setResendCooldownSeconds(60);
-    setAuthError(null);
-    setIsAuthLoading(false);
-    setAuthSuccessMessage(`Kode OTP baru (berlaku 5 menit) telah disiapkan untuk ${email}.`);
-  }, [activeVerificationEmail, dispatchOtpChallenge, resendCooldownSeconds, root.accounts]);
-
-  const resetPassword = useCallback(async () => {
-    const email = authEmail.trim().toLowerCase();
-    const newPass = authPassword;
-    if (!email || newPass.length < 6) {
-      setAuthError('Masukkan email dan kata sandi baru (minimal 6 karakter).');
-      return;
-    }
-    const account = root.accounts[email];
-    if (!account) {
-      setAuthError('Akun dengan email tersebut tidak ditemukan.');
-      return;
-    }
-    const passwordHash = await sha256Hex(`${email}::${newPass}`);
-    setRoot((prev) => ({
-      ...prev,
-      accounts: { ...prev.accounts, [email]: { ...account, passwordHash } },
-    }));
-    setAuthError(null);
-    setAuthSuccessMessage('Kata sandi berhasil diperbarui! Silakan masuk kembali.');
-    setAuthMode('login');
-    navigateBrowserUrl('/login', false);
-  }, [authEmail, authPassword, root.accounts]);
-
   const rootRef = useRef(root);
   rootRef.current = root;
 
@@ -1075,12 +733,21 @@ export function useExplorerStore() {
         const data = (await res.json().catch(() => null)) as {
           ok?: boolean;
           error?: string;
+          code?: string;
           user?: { sub: string; email: string; displayName: string };
         } | null;
 
+        if (res.status === 404 || res.status === 503) {
+          setIsAuthLoading(false);
+          setAuthError('Server login tidak tersedia (status 404/503).');
+          return;
+        }
+
         if (!res.ok || !data?.ok || !data.user) {
           setIsAuthLoading(false);
-          setAuthError(data?.error ?? 'Verifikasi Google Sign-In gagal.');
+          const errText = data?.error ?? 'Token Google ditolak.';
+          const codeText = data?.code ? ` (Kode: ${data.code})` : '';
+          setAuthError(`${errText}${codeText}`);
           return;
         }
 
@@ -1112,14 +779,11 @@ export function useExplorerStore() {
             [accountId]: existingUserData ?? createBlankUserData(linkedAccount, todayIso),
           },
         }));
-        setAuthPassword('');
-        setAuthVerificationCode('');
-        setActiveSentCode(null);
         setIsAuthLoading(false);
         enterAuthenticatedUser(accountId, onboardingCompleted);
       } catch {
         setIsAuthLoading(false);
-        setAuthError('Server verifikasi Google belum aktif atau tidak dapat dijangkau.');
+        setAuthError('Masalah jaringan: tidak dapat terhubung ke server.');
       }
     },
     [enterAuthenticatedUser]
@@ -1149,7 +813,7 @@ export function useExplorerStore() {
     });
     gis.prompt((notification) => {
       if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        setAuthError('Jendela cepat Google diblokir peramban; silakan gunakan tombol resmi Google di bawah.');
+        setAuthError('Popup login Google diblokir peramban; silakan gunakan tombol Google.');
       }
     });
   }, [googleWebClientId, verifyGoogleCredential]);
@@ -1165,9 +829,6 @@ export function useExplorerStore() {
     setActiveStory(null);
     setNotFoundPath(null);
     setQuizState(INITIAL_QUIZ_STATE);
-    setAuthPassword('');
-    setAuthVerificationCode('');
-    setActiveSentCode(null);
     setAuthError(null);
     setAuthSuccessMessage(null);
     setAuthMode('login');
@@ -2565,12 +2226,7 @@ export function useExplorerStore() {
       if (!activeUserId || !activeUserData) {
         setAppScreen('auth');
         if (parsed.kind === 'auth') {
-          if (parsed.mode === 'verify' && !activeVerificationEmail) {
-            setAuthMode('login');
-            if (allowReplaceRedirect) navigateBrowserUrl('/login', true);
-          } else {
-            setAuthMode(parsed.mode);
-          }
+          setAuthMode('login');
         } else if (allowReplaceRedirect) {
           navigateBrowserUrl('/login', true);
         }
@@ -2669,7 +2325,6 @@ export function useExplorerStore() {
     [
       activeUserData,
       activeUserId,
-      activeVerificationEmail,
       applySavedQuizSnapshot,
       launchFreshLevelQuiz,
     ]
@@ -2964,15 +2619,6 @@ export function useExplorerStore() {
     setAuthMode: selectAuthMode,
     authEmail,
     setAuthEmail,
-    authPassword,
-    setAuthPassword,
-    authDisplayName,
-    setAuthDisplayName,
-    authVerificationCode,
-    setAuthVerificationCode,
-    activeVerificationEmail,
-    activeSentCode,
-    resendCooldownSeconds,
     authError,
     setAuthError,
     authSuccessMessage,
@@ -2983,11 +2629,6 @@ export function useExplorerStore() {
     verifyGoogleCredential,
     showBackendStatusDialog,
     setShowBackendStatusDialog,
-    login,
-    register,
-    verifyEmailCode,
-    resendVerificationCode,
-    resetPassword,
     signInWithGoogle,
     quickDemoLogin,
     logout,
