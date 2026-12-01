@@ -134,8 +134,15 @@ export function IsometricWorldMap({
   const worldTransformRef = useRef<HTMLDivElement>(null);
   const ribbonToggleBtnRef = useRef<HTMLButtonElement>(null);
 
-  const [viewport, setViewport] = useState({ width: 390, height: 680 });
-  const [hasMeasuredViewport, setHasMeasuredViewport] = useState(false);
+  const [viewport, setViewport] = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+      return { width: window.innerWidth, height: window.innerHeight };
+    }
+    return { width: 390, height: 680 };
+  });
+  const [hasMeasuredViewport, setHasMeasuredViewport] = useState(() => {
+    return typeof window !== 'undefined' && window.innerWidth > 0;
+  });
   const [scale, setScale] = useState(1.0);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
