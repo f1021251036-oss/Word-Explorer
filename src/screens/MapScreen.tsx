@@ -4,7 +4,6 @@ import { CloseIcon, LockIcon, PlayIcon, StarIcon } from '../components/Expeditio
 import { IsometricWorldMap } from '../components/IsometricWorldMap';
 import {
   getLocalizedRegionCopy,
-  getLocalizedSeasonConfig,
   useT,
 } from '../i18n/strings';
 import { SEASON_THEME_CONFIGS, type SeasonThemeConfig } from '../utils/seasonTheme';
@@ -51,7 +50,6 @@ export function MapScreen({
   onDismissNextStepChip,
 }: MapScreenProps) {
   const { t, lang } = useT();
-  const localizedSeasonTheme = getLocalizedSeasonConfig(seasonTheme, lang);
   const completedCount = levels.filter((lvl) => lvl.status === 'COMPLETED').length;
   const totalStars = levels.reduce((acc, lvl) => acc + lvl.stars, 0);
   const availableLevels = levels.filter((lvl) => lvl.status === 'AVAILABLE');
@@ -72,6 +70,7 @@ export function MapScreen({
         levels={levels}
         activeCompanionId={activeCompanionId}
         reducedMotion={reducedMotion}
+        seasonTheme={seasonTheme}
         isRegionUnlocked={isRegionUnlocked}
         onLevelClick={(lvl) => onSelectLevel(lvl)}
         onRegionClick={(reg) => onSelectRegion(reg)}
@@ -119,15 +118,7 @@ export function MapScreen({
         </div>
       </div>
 
-      {/* Subtle Seasonal Badge */}
-      <div
-        className={`map-season-pill ${seasonTheme.isFestive ? 'is-festive' : ''}`}
-        data-testid="seasonal_map_badge"
-        title={localizedSeasonTheme.mapBannerSubtitle}
-      >
-        <span aria-hidden="true">{seasonTheme.emoji}</span>
-        <span>{localizedSeasonTheme.mapBannerTitle}</span>
-      </div>
+
 
       {/* Daily Limit Persistent Banner */}
       {isDailyLimitReached && (

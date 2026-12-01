@@ -157,6 +157,8 @@ const ID_STRINGS = {
   'map.canvasAria':
     'Kanvas Peta Petualangan interaktif. Gunakan mouse drag, gulir roda zoom, atau tombol panah keyboard.',
   'map.jumpStripAria': 'Lompat cepat ke wilayah peta',
+  'map.showMenuAria': 'Tampilkan menu peta',
+  'map.hideMenuAria': 'Sembunyikan menu peta',
   'map.statsAria': 'Total bintang {stars}, selesai {completed} dari 50 level',
   'map.imgAlt': 'Ilustrasi Peta Pulau Petualangan Word Explorer',
   'map.regionPillAria': 'Wilayah {name}, status {status}',
@@ -657,6 +659,8 @@ const EN_STRINGS: Record<I18nKey, string> = {
   'map.canvasAria':
     'Interactive Adventure Map canvas. Drag with mouse or touch, scroll to zoom, or use arrow keys.',
   'map.jumpStripAria': 'Quick jump to map regions',
+  'map.showMenuAria': 'Show map menu',
+  'map.hideMenuAria': 'Hide map menu',
   'map.statsAria': 'Total stars {stars}, completed {completed} of 50 levels',
   'map.imgAlt': 'Word Explorer Adventure Island Map illustration',
   'map.regionPillAria': '{name} region, status {status}',

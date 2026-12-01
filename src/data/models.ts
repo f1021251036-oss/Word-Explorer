@@ -1,4 +1,5 @@
 import { getTopicForLevel, type Question } from './vocabCatalog';
+import { getCalibratedLevelCoordinatesPx } from './mapPath';
 
 export type LearningPath = 'LOW' | 'MIDDLE' | 'HIGH';
 
@@ -187,8 +188,8 @@ export type AppScreen =
 
 export type NavTab = 'map' | 'camp' | 'lexicon' | 'lore' | 'beasts' | 'settings';
 
-export const NATIVE_MAP_WIDTH = 899;
-export const NATIVE_MAP_HEIGHT = 1600;
+export const NATIVE_MAP_WIDTH = 1672;
+export const NATIVE_MAP_HEIGHT = 941;
 export const DAILY_LEVEL_LIMIT = 3;
 
 export const EXPLORATION_REGIONS: ExplorationRegion[] = [
@@ -199,10 +200,10 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Lush Green Woodland',
     description:
       'Starting exploration area in a lush tropical forest, dense trees, and woodland paths.',
-    pixelX: 280,
-    pixelY: 1360,
-    bannerX: 240,
-    bannerY: 1285,
+    pixelX: 435,
+    pixelY: 678,
+    bannerX: 242,
+    bannerY: 748,
     iconEmoji: '🌲',
   },
   {
@@ -212,10 +213,10 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Tropical Shore & Lagoon',
     description:
       'A tropical island surrounded by blue sea, sandy beaches, coconut palm trees, and coastal rocks.',
-    pixelX: 570,
-    pixelY: 890,
-    bannerX: 265,
-    bannerY: 940,
+    pixelX: 602,
+    pixelY: 461,
+    bannerX: 351,
+    bannerY: 414,
     iconEmoji: '🏝️',
   },
   {
@@ -225,10 +226,10 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Colosseum & Classical Ruins',
     description:
       'An ancient Roman city with historical ruins, monumental Colosseum, classical pillars, and stone arches.',
-    pixelX: 510,
-    pixelY: 640,
-    bannerX: 440,
-    bannerY: 490,
+    pixelX: 1104,
+    pixelY: 433,
+    bannerX: 903,
+    bannerY: 574,
     iconEmoji: '🏛️',
   },
   {
@@ -238,10 +239,10 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Rocky & Snowy Peaks',
     description:
       'A towering snowy mountain region above Ancient Rome with rocky switchback trails, snowy peaks, and high cliffs.',
-    pixelX: 440,
-    pixelY: 280,
-    bannerX: 365,
-    bannerY: 105,
+    pixelX: 1204,
+    pixelY: 169,
+    bannerX: 1371,
+    bannerY: 113,
     iconEmoji: '🏔️',
   },
   {
@@ -251,10 +252,10 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Glowing Blue Crystal Cavern',
     description:
       'The final destination featuring a mysterious subterranean cave entrance with glowing blue crystals.',
-    pixelX: 770,
-    pixelY: 160,
-    bannerX: 805,
-    bannerY: 115,
+    pixelX: 602,
+    pixelY: 188,
+    bannerX: 368,
+    bannerY: 141,
     iconEmoji: '💎',
   },
 ];
@@ -367,63 +368,7 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
 ];
 
 export function getLevelCoordinates(): Array<[number, number]> {
-  return [
-    // Chapter 1 (1-1 to 1-10)
-    [324, 1460],
-    [340, 1400],
-    [366, 1345],
-    [390, 1295],
-    [416, 1242],
-    [440, 1205],
-    [461, 1170],
-    [469, 1106],
-    [500, 1080],
-    [545, 1055],
-    // Chapter 2 (2-1 to 2-10)
-    [585, 1025],
-    [615, 980],
-    [575, 940],
-    [530, 915],
-    [505, 875],
-    [530, 835],
-    [580, 820],
-    [635, 815],
-    [685, 805],
-    [730, 775],
-    // Chapter 3 (3-1 to 3-10)
-    [675, 755],
-    [624, 750],
-    [565, 740],
-    [505, 730],
-    [465, 705],
-    [425, 665],
-    [402, 620],
-    [404, 565],
-    [430, 520],
-    [480, 485],
-    // Chapter 4 (4-1 to 4-10)
-    [530, 445],
-    [500, 405],
-    [445, 385],
-    [385, 375],
-    [359, 345],
-    [390, 315],
-    [445, 295],
-    [492, 280],
-    [487, 226],
-    [421, 158],
-    // Chapter 5 (5-1 to 5-10)
-    [465, 140],
-    [515, 130],
-    [570, 125],
-    [625, 120],
-    [675, 120],
-    [725, 125],
-    [765, 135],
-    [795, 155],
-    [815, 185],
-    [830, 225],
-  ];
+  return getCalibratedLevelCoordinatesPx();
 }
 
 export function buildInitialLevels(path: LearningPath): LevelInfo[] {

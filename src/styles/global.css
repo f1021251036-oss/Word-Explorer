@@ -888,8 +888,8 @@ a {
   display: block;
   width: 100%;
   height: 100%;
-  aspect-ratio: 899 / 1600;
-  object-fit: contain;
+  aspect-ratio: 1672 / 941;
+  object-fit: fill;
   border-radius: 10px;
   box-shadow: 0 18px 50px color-mix(in srgb, var(--color-shadow-hard) 55%, transparent);
   pointer-events: none;
@@ -994,64 +994,173 @@ a {
 }
 
 .map-gesture-stage {
-  --map-touch-min: 40px;
+  --map-touch-min: 42px;
 
-  /* Top region switcher tabs (~15% smaller, min 40x40px tap target) */
-  --map-tab-strip-gap: 5px;
-  --map-tab-strip-pad: 4px;
-  --map-tab-gap: 4px;
-  --map-tab-pad-y: 5px;
-  --map-tab-pad-x: 8px;
-  --map-tab-font: 0.65rem;
-  --map-tab-icon-font: 0.82rem;
+  /* Job 2: Fluid Sizing variables */
+  --map-tab-font: clamp(12px, 3.2vw, 14px);
+  --map-tab-pad-y: clamp(5px, 1.2vw, 7px);
+  --map-tab-pad-x: clamp(8px, 2vw, 12px);
+  --map-tab-gap: 5px;
+  --map-tab-icon-font: clamp(12px, 3vw, 15px);
+  --map-pill-font: clamp(11px, 2.8vw, 13px);
+  --map-pill-pad: clamp(4px, 1.2vw, 7px) clamp(8px, 2vw, 12px);
+  --ui-node-scale: 1.0;
 
-  /* Map level nodes (~15% smaller, hitbox >= 40x40px) */
-  --map-node-hitbox: 40px;
-  --map-node-size: 29px;
-  --map-node-font: 0.63rem;
-  --map-node-active-size: 34px;
-  --map-node-active-font: 0.66rem;
-  --map-node-locked-size: 26px;
+  /* Map level nodes */
+  --map-node-hitbox: 42px;
+  --map-node-size: 30px;
+  --map-node-font: 0.68rem;
+  --map-node-active-size: 36px;
+  --map-node-active-font: 0.72rem;
+  --map-node-locked-size: 28px;
   --map-node-stars-bottom: -5px;
   --map-node-stars-pad-x: 3px;
 
-  /* Map place label pills (~35% smaller visually, >= 11px font) */
-  --map-label-min-h: 26px;
-  --map-label-gap: 3px;
-  --map-label-pad-y: 2px;
+  /* Map place label pills */
+  --map-label-min-h: 28px;
+  --map-label-gap: 4px;
+  --map-label-pad-y: 3px;
   --map-label-pad-x: 8px;
   --map-label-font: 11px;
-  --map-label-icon-font: 10px;
+  --map-label-icon-font: 11px;
 }
 
-.map-hud-top {
+/* Job 4: Collapsible Top Panel Ribbon Toggle Button */
+.map-ribbon-toggle {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  right: 10px;
-  z-index: 20;
+  top: max(10px, var(--safe-top));
+  left: max(10px, var(--safe-left));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 2px solid var(--color-secondary-border);
+  color: var(--color-reward);
+  box-shadow: var(--shadow-hard);
+  cursor: pointer;
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.map-ribbon-toggle:hover {
+  background: var(--color-surface-raised);
+}
+
+.map-ribbon-toggle-icon {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.map-ribbon-toggle-icon.is-open {
+  transform: rotate(180deg);
+}
+
+/* Job 4: Collapsible Top Panel Ribbon Overlay */
+.map-ribbon-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 25;
+  padding: calc(max(10px, var(--safe-top)) + 50px) max(12px, var(--safe-right)) 12px max(12px, var(--safe-left));
+  background: color-mix(in srgb, var(--color-surface) 95%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 2px solid var(--color-secondary-border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--color-shadow-hard) 45%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  transform: translateY(-110%);
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 280ms;
+}
+
+.map-ribbon-panel.is-open {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.map-ribbon-panel.is-closing {
+  transform: translateY(-110%);
+  opacity: 0;
+  transition: transform 220ms ease-in, opacity 220ms ease-in;
+}
+
+/* Stagger entrance for ribbon children (Job 4.4) */
+.map-ribbon-panel.is-open > :nth-child(1) {
+  animation: ribbon-item-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both;
+}
+
+.map-ribbon-panel.is-open > :nth-child(2) {
+  animation: ribbon-item-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+.map-ribbon-panel.is-open > :nth-child(3) {
+  animation: ribbon-item-in 240ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+@keyframes ribbon-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-ribbon-toggle-icon {
+    transition: none;
+  }
+  .map-ribbon-panel {
+    transform: none !important;
+    transition: opacity 150ms ease, visibility 150ms !important;
+  }
+  .map-ribbon-panel.is-open > * {
+    animation: none !important;
+  }
+  .map-ribbon-panel.is-closing {
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+}
+
+.map-ribbon-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  pointer-events: none;
+  flex-wrap: wrap;
 }
 
 .map-stage-strip {
   pointer-events: auto;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--map-tab-strip-gap);
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: none;
-  padding: var(--map-tab-strip-pad);
+  gap: var(--map-tab-gap);
+  width: 100%;
+  max-width: 100%;
+  padding: 4px;
   border-radius: var(--radius-md);
   background: var(--color-surface);
   border: 2px solid var(--color-secondary-border);
   box-shadow: var(--shadow-hard-sm);
   overflow-x: auto;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 
 .map-stage-strip::-webkit-scrollbar {
@@ -1064,7 +1173,7 @@ a {
   justify-content: center;
   gap: var(--map-tab-gap);
   min-height: var(--map-touch-min);
-  min-width: var(--map-touch-min);
+  min-width: max-content;
   padding: var(--map-tab-pad-y) var(--map-tab-pad-x);
   border-radius: var(--radius-sm);
   border: 2px solid transparent;
@@ -1074,6 +1183,8 @@ a {
   font-size: var(--map-tab-font);
   font-weight: 700;
   white-space: nowrap;
+  scroll-snap-align: start;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
 }
@@ -1081,6 +1192,7 @@ a {
 .stage-jump-emoji {
   font-size: var(--map-tab-icon-font);
   line-height: 1;
+  flex: 0 0 auto;
 }
 
 .stage-jump-btn:active {
@@ -1105,15 +1217,15 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: var(--touch-min);
-  max-width: 52%;
-  padding: 6px 10px;
+  min-height: 36px;
+  min-width: max-content;
+  padding: var(--map-pill-pad);
   border-radius: var(--radius-md);
   background: var(--color-paper);
   color: var(--color-text-on-paper);
   border: 2px solid var(--color-outline);
   font-family: var(--font-display);
-  font-size: 0.78rem;
+  font-size: var(--map-pill-font);
   font-weight: 800;
   box-shadow: var(--shadow-hard-sm);
   flex-shrink: 0;
@@ -1130,7 +1242,7 @@ a {
   color: var(--color-reward-strong);
   stroke: var(--color-outline);
   stroke-width: 2;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .map-floating-banner {
@@ -1289,26 +1401,21 @@ a {
 }
 
 .map-season-pill {
-  position: absolute;
-  top: 72px;
-  left: 10px;
-  z-index: 19;
-  max-width: calc(100% - 20px);
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
+  min-height: 36px;
+  min-width: max-content;
+  padding: var(--map-pill-pad);
+  border-radius: 999px;
   background: color-mix(in srgb, var(--color-surface) 92%, transparent);
   color: var(--color-text-on-dark);
   border: 1.5px solid var(--color-border-strong-on-dark);
   box-shadow: var(--shadow-hard-sm);
   font-family: var(--font-display);
-  font-size: 0.72rem;
+  font-size: var(--map-pill-font);
   font-weight: 700;
-  pointer-events: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -1321,7 +1428,8 @@ a {
 /* Map Nodes & Pin */
 .map-node-hitbox {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform-origin: center center;
   width: var(--map-node-hitbox);
   height: var(--map-node-hitbox);
   min-width: var(--map-touch-min);
@@ -1412,12 +1520,14 @@ a {
 
 .map-region-pill {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform-origin: center center;
   z-index: 12;
   display: inline-flex;
   align-items: center;
   gap: var(--map-label-gap);
   min-height: var(--map-label-min-h);
+  min-width: max-content;
   padding: var(--map-label-pad-y) var(--map-label-pad-x);
   border-radius: var(--radius-sm);
   background: var(--color-paper);
@@ -1430,7 +1540,7 @@ a {
   white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--shadow-hard-sm);
-  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .map-region-pill::after {
@@ -1451,7 +1561,7 @@ a {
 }
 
 .map-region-pill:active {
-  transform: translate(-50%, -50%) scale(0.97);
+  transform: translate(-50%, -50%) scale(calc(0.96 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
   box-shadow: none;
 }
 
@@ -1463,7 +1573,8 @@ a {
 
 .explorer-pin {
   position: absolute;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -100%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform-origin: bottom center;
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -1474,10 +1585,10 @@ a {
 
 @keyframes pin-bob {
   from {
-    transform: translate(-50%, -100%);
+    transform: translate(-50%, -100%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
   }
   to {
-    transform: translate(-50%, calc(-100% - 6px));
+    transform: translate(-50%, calc(-100% - 6px)) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
   }
 }
 
