@@ -73,6 +73,9 @@ import {
 import { resolveUiLanguage, tFor } from '../i18n/strings';
 
 const STORAGE_KEY = 'we_explorer_state_v1';
+const STORAGE_VERSION_KEY = 'we_storage_schema_version';
+const CURRENT_STORAGE_VERSION = 2;
+const LEGACY_MAP_STORAGE_KEYS = ['nodePositions', 'mapLayout', 'mapCamera'];
 const QUIZ_SESSION_KEY_PREFIX = 'we_active_quiz_session_v1_';
 const SKILL_USED_LOG_PREFIX = 'we_beast_skills_used_v1_';
 const GUIDE_KEY_PREFIX = 'we_first_time_guide_done_';
@@ -173,6 +176,89 @@ function safeRemoveKey(key: string): void {
   } catch {
     // Graceful no-op
   }
+}
+
+function sanitizePersistedLevelList(
+  path: LearningPath,
+  rawLevels: unknown
+): LevelInfo[] {
+  const canonical = buildInitialLevels(path);
+  if (!Array.isArray(rawLevels) || rawLevels.length === 0) {
+    return canonical;
+  }
+  const byId = new Map<string, Partial<LevelInfo>>();
+  for (const item of rawLevels) {
+    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
+      byId.set((item as { id: string }).id, item as Partial<LevelInfo>);
+    }
+  }
+  return canonical.map((base) => {
+    const saved = byId.get(base.id);
+    if (!saved) return base;
+    const status =
+      saved.status === 'COMPLETED' || saved.status === 'AVAILABLE' || saved.status === 'LOCKED'
+        ? saved.status
+        : base.status;
+    const stars =
+      typeof saved.stars === 'number' && Number.isFinite(saved.stars)
+        ? Math.max(0, Math.min(3, Math.trunc(saved.stars)))
+        : base.stars;
+    const bestScore =
+      typeof saved.bestScore === 'number' && Number.isFinite(saved.bestScore)
+        ? Math.max(0, Math.trunc(saved.bestScore))
+        : base.bestScore;
+    return {
+      ...base,
+      status,
+      stars,
+      bestScore,
+    };
+  });
+}
+
+function migrateStoredExplorerState(loaded: PersistedRoot): PersistedRoot {
+  if (typeof window === 'undefined') return loaded;
+  let storedVersion = 0;
+  try {
+    storedVersion = Number(window.localStorage.getItem(STORAGE_VERSION_KEY) ?? '0') || 0;
+  } catch {
+    storedVersion = 0;
+  }
+
+  for (const obsoleteKey of LEGACY_MAP_STORAGE_KEYS) {
+    safeRemoveKey(obsoleteKey);
+  }
+
+  const migratedUserData: Record<string, PersistedUserData> = {};
+  for (const [uid, data] of Object.entries(loaded.userData ?? {})) {
+    if (!data || typeof data !== 'object') continue;
+    const rawByPath = data.levelsByPath as Partial<Record<LearningPath, unknown>> | undefined;
+    migratedUserData[uid] = {
+      ...data,
+      levelsByPath: {
+        LOW: sanitizePersistedLevelList('LOW', rawByPath?.LOW),
+        MIDDLE: sanitizePersistedLevelList('MIDDLE', rawByPath?.MIDDLE),
+        HIGH: sanitizePersistedLevelList('HIGH', rawByPath?.HIGH),
+      },
+    };
+  }
+
+  const migrated: PersistedRoot = {
+    activeUserId: loaded.activeUserId ?? null,
+    accounts: loaded.accounts ?? {},
+    userData: migratedUserData,
+  };
+
+  if (storedVersion < CURRENT_STORAGE_VERSION) {
+    safeWriteJson(STORAGE_KEY, migrated);
+    try {
+      window.localStorage.setItem(STORAGE_VERSION_KEY, String(CURRENT_STORAGE_VERSION));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  return migrated;
 }
 
 function buildAllPathLevels(): Record<LearningPath, LevelInfo[]> {
@@ -299,11 +385,11 @@ export function useExplorerStore() {
       userData: {},
     };
     const loaded = safeReadJson<PersistedRoot>(STORAGE_KEY, initial);
-    return {
+    return migrateStoredExplorerState({
       activeUserId: loaded.activeUserId ?? null,
       accounts: loaded.accounts ?? {},
       userData: loaded.userData ?? {},
-    };
+    });
   });
 
   const activeUserId = root.activeUserId;
@@ -2689,9 +2775,9 @@ export function useExplorerStore() {
             [activeUserId]: {
               profile: mergedProfile,
               levelsByPath: {
-                LOW: incomingLevels.LOW ?? current.levelsByPath.LOW,
-                MIDDLE: incomingLevels.MIDDLE ?? current.levelsByPath.MIDDLE,
-                HIGH: incomingLevels.HIGH ?? current.levelsByPath.HIGH,
+                LOW: sanitizePersistedLevelList('LOW', incomingLevels.LOW ?? current.levelsByPath.LOW),
+                MIDDLE: sanitizePersistedLevelList('MIDDLE', incomingLevels.MIDDLE ?? current.levelsByPath.MIDDLE),
+                HIGH: sanitizePersistedLevelList('HIGH', incomingLevels.HIGH ?? current.levelsByPath.HIGH),
               },
               dailyCompletedByDate: incoming.dailyCompletedByDate ?? current.dailyCompletedByDate,
               dailyVocabDate: incoming.dailyVocabDate ?? current.dailyVocabDate,

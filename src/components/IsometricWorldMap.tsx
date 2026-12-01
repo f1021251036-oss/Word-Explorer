@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -17,10 +18,16 @@ import {
 import {
   CALIBRATED_LEVEL_COORDINATES,
   getDefaultZoomForWidth,
+  getLevelNodeCoordPct,
   ISLAND_FOCUS_POINTS,
+  MAP_ASPECT_RATIO,
+  MAP_DATA_VERSION,
   NATIVE_MAP_HEIGHT,
   NATIVE_MAP_WIDTH,
+  pctToNativeX,
+  pctToNativeY,
   REGION_BANNER_POSITIONS,
+  ROAD_CENTERLINE_POINTS,
   TRACED_ROAD_PATHS,
 } from '../data/mapPath';
 import {
@@ -82,6 +89,8 @@ import { SEASON_THEME_CONFIGS, type SeasonThemeConfig } from '../utils/seasonThe
 
 const mapArtworkSrc = MAP_CLEAN_ARTWORK_SRC;
 const HEAD_ICON_STORAGE_KEY = 'beastHeadIcon_v1';
+let hasLoggedMapBuildStamp = false;
+let hasLoggedMissingNodeError = false;
 
 function readCachedHeadIconFromStorage(beastId: string): string | null {
   if (typeof window === 'undefined' || !beastId) return null;
@@ -132,19 +141,17 @@ export function IsometricWorldMap({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const worldTransformRef = useRef<HTMLDivElement>(null);
+  const mapImgRef = useRef<HTMLImageElement>(null);
   const ribbonToggleBtnRef = useRef<HTMLButtonElement>(null);
 
-  const [viewport, setViewport] = useState(() => {
-    if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
-      return { width: window.innerWidth, height: window.innerHeight };
-    }
-    return { width: 390, height: 680 };
+  // Stage viewport measured synchronously before first paint (never window.innerWidth)
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
+  const [camera, setCamera] = useState<{ scale: number; x: number; y: number }>({
+    scale: 1.0,
+    x: 0,
+    y: 0,
   });
-  const [hasMeasuredViewport, setHasMeasuredViewport] = useState(() => {
-    return typeof window !== 'undefined' && window.innerWidth > 0;
-  });
-  const [scale, setScale] = useState(1.0);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const cameraRef = useRef(camera);
   const [isDragging, setIsDragging] = useState(false);
   const [isZooming, setIsZooming] = useState(false);
   const [imageStatus, setImageStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
@@ -170,11 +177,10 @@ export function IsometricWorldMap({
   // 6 x 4 viewport culling grid bounds (+10% margin), throttled <= 5 Hz during motion
   const [activeRegions, setActiveRegions] = useState<RegionBounds>(ALL_REGION_BOUNDS);
   const activeRegionsRef = useRef<RegionBounds>(ALL_REGION_BOUNDS);
-  const viewportRef = useRef(viewport);
+  const viewportRef = useRef<{ width: number; height: number } | null>(viewport);
   viewportRef.current = viewport;
   const regionThrottleLastRef = useRef<number>(0);
   const regionTrailingTimerRef = useRef<number | null>(null);
-  const latestCamRef = useRef({ scale: 1, x: 0, y: 0 });
 
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pointerStartInfo = useRef<{
@@ -199,9 +205,8 @@ export function IsometricWorldMap({
   const zoomTimerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
-  const hasCenteredCameraRef = useRef(false);
+  const hasUserMovedCameraRef = useRef(false);
   const centeredLevelIdRef = useRef<string | null>(null);
-  const centeredDesktopModeRef = useRef<boolean | null>(null);
 
   // Active level calculation
   const activeLevel = useMemo(() => {
@@ -214,6 +219,57 @@ export function IsometricWorldMap({
 
   const activeLevelId = activeLevel?.id ?? null;
   const activeStageNumber = activeLevel?.stageNumber ?? 1;
+
+  // Validate every level has a static coordinate in mapPath.ts (never silent fallback)
+  const missingNodeIds = useMemo(
+    () => levels.filter((lvl) => !getLevelNodeCoordPct(lvl.id)).map((lvl) => lvl.id),
+    [levels]
+  );
+
+  useEffect(() => {
+    if (!hasLoggedMapBuildStamp) {
+      hasLoggedMapBuildStamp = true;
+      console.info(
+        `[WordExplorer Map] build=${__APP_BUILD_SHA__} (${__APP_BUILD_TIME__}) | data=v${MAP_DATA_VERSION}`
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (missingNodeIds.length > 0 && !hasLoggedMissingNodeError) {
+      hasLoggedMissingNodeError = true;
+      console.error(
+        `[WordExplorer Map] Missing static coordinates in src/data/mapPath.ts for levels: ${missingNodeIds.join(', ')}`
+      );
+    }
+  }, [missingNodeIds]);
+
+  const activeLevelNativeCoord = useMemo(() => {
+    if (activeLevelId) {
+      const coord = getLevelNodeCoordPct(activeLevelId);
+      if (coord) {
+        return { x: pctToNativeX(coord.x), y: pctToNativeY(coord.y) };
+      }
+    }
+    return { x: NATIVE_MAP_WIDTH / 2, y: NATIVE_MAP_HEIGHT / 2 };
+  }, [activeLevelId]);
+
+  const nodeRoadDistances = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const node of CALIBRATED_LEVEL_COORDINATES) {
+      let minD = 999;
+      const px = pctToNativeX(node.x);
+      const py = pctToNativeY(node.y);
+      for (const pt of ROAD_CENTERLINE_POINTS) {
+        const cx = pctToNativeX(pt.x);
+        const cy = pctToNativeY(pt.y);
+        const d = (Math.hypot(px - cx, py - cy) / NATIVE_MAP_WIDTH) * 100;
+        if (d < minD) minD = d;
+      }
+      map.set(node.id, minD);
+    }
+    return map;
+  }, []);
 
   const knownCompanion = useMemo(
     () => INITIAL_COMPANIONS.find((c) => c.id === activeCompanionId) ?? null,
@@ -360,31 +416,14 @@ export function IsometricWorldMap({
     };
   }, [activeCompanionId, commitHeadIcon, knownCompanion]);
 
-  // Job 3.12: Asynchronous decoding of new map picture before showing
-  useEffect(() => {
-    let cancelled = false;
-    setImageStatus('loading');
-    const img = new Image();
-    img.src = `${mapArtworkSrc}${retryNonce ? `?retry=${retryNonce}` : ''}`;
-    img.decoding = 'async';
-    img
-      .decode()
-      .then(() => {
-        if (!cancelled) setImageStatus('loaded');
-      })
-      .catch(() => {
-        if (!cancelled) {
-          // Fallback check if complete
-          if (img.complete && img.naturalWidth > 0) {
-            setImageStatus('loaded');
-          } else {
-            setImageStatus('error');
-          }
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
+  // Check image element status synchronously on mount/retry (visual skeleton only; never affects layout or camera)
+  useLayoutEffect(() => {
+    const imgEl = mapImgRef.current;
+    if (imgEl && imgEl.complete) {
+      setImageStatus(imgEl.naturalWidth > 0 ? 'loaded' : 'error');
+    } else {
+      setImageStatus('loading');
+    }
   }, [retryNonce]);
 
   const handleRetryImage = useCallback(() => {
@@ -392,16 +431,15 @@ export function IsometricWorldMap({
     setRetryNonce((prev) => prev + 1);
   }, []);
 
-  // Measure stage size via ResizeObserver
-  useEffect(() => {
+  // Measure map stage synchronously before first paint + observe resize
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setHasMeasuredViewport(true);
         setViewport((prev) => {
-          if (Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1) {
+          if (prev && Math.abs(prev.width - rect.width) < 0.5 && Math.abs(prev.height - rect.height) < 0.5) {
             return prev;
           }
           return { width: rect.width, height: rect.height };
@@ -411,40 +449,53 @@ export function IsometricWorldMap({
     updateSize();
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
-    return () => observer.disconnect();
+    window.addEventListener('resize', updateSize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
   }, []);
 
-  // Job 3.3: Compute baseScale = cover scale so the world layer always fully covers the viewport
-  const baseScale = useMemo(() => {
-    const scaleW = viewport.width / NATIVE_MAP_WIDTH;
-    const scaleH = viewport.height / NATIVE_MAP_HEIGHT;
-    return Math.max(scaleW, scaleH);
-  }, [viewport.height, viewport.width]);
+  const effectiveViewport = viewport ?? { width: NATIVE_MAP_WIDTH, height: NATIVE_MAP_HEIGHT };
 
-  // Job 3.6: Clamp scale between baseScale * 1.0 (no empty space) and baseScale * 3.0
+  // Compute baseScale = cover scale so the world layer always fully covers the stage viewport
+  const baseScale = useMemo(() => {
+    const scaleW = effectiveViewport.width / NATIVE_MAP_WIDTH;
+    const scaleH = effectiveViewport.height / NATIVE_MAP_HEIGHT;
+    return Math.max(scaleW, scaleH);
+  }, [effectiveViewport.height, effectiveViewport.width]);
+
+  // Clamp scale between baseScale * 1.0 (no empty space) and baseScale * 3.0
   const minScale = useMemo(() => baseScale * 1.0, [baseScale]);
   const maxScale = useMemo(() => baseScale * 3.0, [baseScale]);
 
   // Clamp camera so map edges never reveal background
-  const clampCamera = useCallback(
-    (rawX: number, rawY: number, targetScale: number) => {
+  const clampCameraForViewport = useCallback(
+    (rawX: number, rawY: number, targetScale: number, vpWidth: number, vpHeight: number) => {
       const renderedW = NATIVE_MAP_WIDTH * targetScale;
       const renderedH = NATIVE_MAP_HEIGHT * targetScale;
-      const minX = viewport.width - renderedW;
+      const minX = vpWidth - renderedW;
       const maxX = 0;
-      const minY = viewport.height - renderedH;
+      const minY = vpHeight - renderedH;
       const maxY = 0;
       return {
         x: Math.min(maxX, Math.max(minX, rawX)),
         y: Math.min(maxY, Math.max(minY, rawY)),
       };
     },
-    [viewport.height, viewport.width]
+    []
+  );
+
+  const clampCamera = useCallback(
+    (rawX: number, rawY: number, targetScale: number) =>
+      clampCameraForViewport(rawX, rawY, targetScale, effectiveViewport.width, effectiveViewport.height),
+    [clampCameraForViewport, effectiveViewport.height, effectiveViewport.width]
   );
 
   const commitActiveRegionBounds = useCallback(
     (camScale: number, camX: number, camY: number) => {
       const vp = viewportRef.current;
+      if (!vp) return;
       const next = computeActiveRegionBounds(camScale, camX, camY, vp.width, vp.height);
       if (!regionBoundsEqual(activeRegionsRef.current, next)) {
         activeRegionsRef.current = next;
@@ -456,7 +507,6 @@ export function IsometricWorldMap({
 
   const scheduleActiveRegionUpdate = useCallback(
     (camScale: number, camX: number, camY: number, immediate = false) => {
-      latestCamRef.current = { scale: camScale, x: camX, y: camY };
       if (immediate) {
         if (regionTrailingTimerRef.current !== null) {
           window.clearTimeout(regionTrailingTimerRef.current);
@@ -480,7 +530,7 @@ export function IsometricWorldMap({
         regionTrailingTimerRef.current = window.setTimeout(() => {
           regionTrailingTimerRef.current = null;
           regionThrottleLastRef.current = performance.now();
-          const c = latestCamRef.current;
+          const c = cameraRef.current;
           commitActiveRegionBounds(c.scale, c.x, c.y);
         }, 200 - elapsed);
       }
@@ -490,9 +540,9 @@ export function IsometricWorldMap({
 
   // Immediately sync culling grid whenever resting camera/viewport state settles
   useEffect(() => {
-    if (!hasMeasuredViewport) return;
-    scheduleActiveRegionUpdate(scale, offset.x, offset.y, true);
-  }, [hasMeasuredViewport, offset.x, offset.y, scale, scheduleActiveRegionUpdate, viewport.height, viewport.width]);
+    if (!viewport) return;
+    scheduleActiveRegionUpdate(camera.scale, camera.x, camera.y, true);
+  }, [camera.scale, camera.x, camera.y, scheduleActiveRegionUpdate, viewport]);
 
   const MAP_ZOOM_CONSTANTS = useMemo(
     () => ({
@@ -508,12 +558,10 @@ export function IsometricWorldMap({
     []
   );
 
-  // Directly apply camera transform to DOM (rAF optimized)
-  const applyTransform = useCallback(
-    (nextScale: number, nextX: number, nextY: number) => {
-      if (!worldTransformRef.current) return;
-      const zoomFactor = nextScale / (baseScale || 1.0);
-      const defaultZoom = getDefaultZoomForWidth(viewport.width);
+  const computeTransformCssVars = useCallback(
+    (targetScale: number, currentBaseScale: number, vpWidth: number) => {
+      const zoomFactor = targetScale / (currentBaseScale || 1.0);
+      const defaultZoom = getDefaultZoomForWidth(vpWidth);
       const zoomRatio = zoomFactor / defaultZoom;
       const nodeScale =
         Math.min(
@@ -525,17 +573,52 @@ export function IsometricWorldMap({
           Math.max(Math.pow(zoomRatio, MAP_ZOOM_CONSTANTS.labelExp), MAP_ZOOM_CONSTANTS.labelMin),
           MAP_ZOOM_CONSTANTS.labelMax
         ) * MAP_ZOOM_CONSTANTS.labelSizeIncrease;
+      return {
+        mapScale: Math.max(0.5, zoomFactor),
+        nodeScale,
+        labelScale,
+      };
+    },
+    [MAP_ZOOM_CONSTANTS]
+  );
+
+  // Directly apply camera transform to DOM (rAF optimized)
+  const applyTransform = useCallback(
+    (
+      nextScale: number,
+      nextX: number,
+      nextY: number,
+      currentBaseScale = baseScale,
+      vpWidth = effectiveViewport.width
+    ) => {
+      cameraRef.current = { scale: nextScale, x: nextX, y: nextY };
+      if (!worldTransformRef.current) return;
+      const { mapScale, nodeScale, labelScale } = computeTransformCssVars(
+        nextScale,
+        currentBaseScale,
+        vpWidth
+      );
 
       worldTransformRef.current.style.transform = `translate3d(${nextX}px, ${nextY}px, 0) scale(${nextScale})`;
-      worldTransformRef.current.style.setProperty('--map-scale', String(Math.max(0.5, zoomFactor)));
+      worldTransformRef.current.style.setProperty('--map-scale', String(mapScale));
       worldTransformRef.current.style.setProperty('--node-scale', String(nodeScale));
       worldTransformRef.current.style.setProperty('--label-scale', String(labelScale));
       scheduleActiveRegionUpdate(nextScale, nextX, nextY, false);
     },
-    [baseScale, viewport.width, scheduleActiveRegionUpdate, MAP_ZOOM_CONSTANTS]
+    [baseScale, computeTransformCssVars, effectiveViewport.width, scheduleActiveRegionUpdate]
   );
 
-  // Smooth camera animation (Job 3.5, 500ms easeOutCubic)
+  const commitCamera = useCallback(
+    (nextScale: number, nextX: number, nextY: number) => {
+      const nextCam = { scale: nextScale, x: nextX, y: nextY };
+      cameraRef.current = nextCam;
+      setCamera(nextCam);
+      applyTransform(nextScale, nextX, nextY);
+    },
+    [applyTransform]
+  );
+
+  // Smooth camera animation (500ms easeOutCubic)
   const animateCamera = useCallback(
     (
       targetScale: number,
@@ -560,15 +643,13 @@ export function IsometricWorldMap({
       const clamped = clampCamera(targetX, targetY, clampedScale);
 
       if (effectiveReducedMotion || duration <= 0) {
-        setScale(clampedScale);
-        setOffset(clamped);
-        applyTransform(clampedScale, clamped.x, clamped.y);
+        commitCamera(clampedScale, clamped.x, clamped.y);
         return;
       }
 
-      const startScale = scale;
-      const startX = offset.x;
-      const startY = offset.y;
+      const startScale = cameraRef.current.scale;
+      const startX = cameraRef.current.x;
+      const startY = cameraRef.current.y;
       const startTime = performance.now();
 
       const step = (now: number) => {
@@ -586,27 +667,27 @@ export function IsometricWorldMap({
           cameraAnimRafRef.current = window.requestAnimationFrame(step);
         } else {
           cameraAnimRafRef.current = null;
-          setScale(clampedScale);
-          setOffset(clamped);
+          commitCamera(clampedScale, clamped.x, clamped.y);
         }
       };
 
       cameraAnimRafRef.current = window.requestAnimationFrame(step);
     },
-    [applyTransform, clampCamera, effectiveReducedMotion, maxScale, minScale, offset.x, offset.y, scale]
+    [applyTransform, clampCamera, commitCamera, effectiveReducedMotion, maxScale, minScale]
   );
 
   // Cinematic Fly-To with zoom dip if distance > 60% viewport
   const animateFlyTo = useCallback(
     (mapX: number, mapY: number, customZoomMultiplier?: number, isLocate = false) => {
-      const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(viewport.width);
+      const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(effectiveViewport.width);
       const targetScale = Math.min(Math.max(baseScale * zoom, minScale), maxScale);
-      const targetX = viewport.width / 2 - mapX * targetScale;
-      const targetY = viewport.height / 2 - mapY * targetScale;
+      const targetX = effectiveViewport.width / 2 - mapX * targetScale;
+      const targetY = effectiveViewport.height / 2 - mapY * targetScale;
       const clampedTarget = clampCamera(targetX, targetY, targetScale);
 
-      const dist = Math.hypot(clampedTarget.x - offset.x, clampedTarget.y - offset.y);
-      const minDim = Math.min(viewport.width, viewport.height);
+      const curCam = cameraRef.current;
+      const dist = Math.hypot(clampedTarget.x - curCam.x, clampedTarget.y - curCam.y);
+      const minDim = Math.min(effectiveViewport.width, effectiveViewport.height);
 
       if (isLocate && !effectiveReducedMotion && dist > 0.6 * minDim) {
         if (cameraAnimRafRef.current !== null) {
@@ -618,14 +699,14 @@ export function IsometricWorldMap({
           inertiaRafRef.current = null;
         }
 
-        const startScale = scale;
-        const startX = offset.x;
-        const startY = offset.y;
+        const startScale = curCam.scale;
+        const startX = curCam.x;
+        const startY = curCam.y;
         const midScale = Math.max(minScale, Math.min(startScale, targetScale) * 0.85);
-        const midMapX = startScale > 0 ? (viewport.width / 2 - startX) / startScale : mapX;
-        const midMapY = startScale > 0 ? (viewport.height / 2 - startY) / startScale : mapY;
-        const midX = viewport.width / 2 - midMapX * midScale;
-        const midY = viewport.height / 2 - midMapY * midScale;
+        const midMapX = startScale > 0 ? (effectiveViewport.width / 2 - startX) / startScale : mapX;
+        const midMapY = startScale > 0 ? (effectiveViewport.height / 2 - startY) / startScale : mapY;
+        const midX = effectiveViewport.width / 2 - midMapX * midScale;
+        const midY = effectiveViewport.height / 2 - midMapY * midScale;
         const clampedMid = clampCamera(midX, midY, midScale);
 
         const startTime = performance.now();
@@ -664,8 +745,7 @@ export function IsometricWorldMap({
             cameraAnimRafRef.current = window.requestAnimationFrame(stepFlyOver);
           } else {
             cameraAnimRafRef.current = null;
-            setScale(targetScale);
-            setOffset(clampedTarget);
+            commitCamera(targetScale, clampedTarget.x, clampedTarget.y);
           }
         };
 
@@ -674,59 +754,93 @@ export function IsometricWorldMap({
         animateCamera(targetScale, clampedTarget.x, clampedTarget.y, isLocate ? 700 : 500);
       }
     },
-    [animateCamera, applyTransform, baseScale, clampCamera, effectiveReducedMotion, maxScale, minScale, offset.x, offset.y, scale, viewport.height, viewport.width]
+    [
+      animateCamera,
+      applyTransform,
+      baseScale,
+      clampCamera,
+      commitCamera,
+      effectiveReducedMotion,
+      effectiveViewport.height,
+      effectiveViewport.width,
+      maxScale,
+      minScale,
+    ]
   );
 
-  // Center on map native coordinate (legacy wrapper)
+  // Center on map native coordinate
   const focusMapCoord = useCallback(
     (mapX: number, mapY: number, customZoomMultiplier?: number, animate = true) => {
       if (animate && !effectiveReducedMotion) {
         animateFlyTo(mapX, mapY, customZoomMultiplier, false);
       } else {
-        const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(viewport.width);
+        const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(effectiveViewport.width);
         const targetScale = Math.min(Math.max(baseScale * zoom, minScale), maxScale);
-        const targetX = viewport.width / 2 - mapX * targetScale;
-        const targetY = viewport.height / 2 - mapY * targetScale;
+        const targetX = effectiveViewport.width / 2 - mapX * targetScale;
+        const targetY = effectiveViewport.height / 2 - mapY * targetScale;
         const clamped = clampCamera(targetX, targetY, targetScale);
-        setScale(targetScale);
-        setOffset(clamped);
-        applyTransform(targetScale, clamped.x, clamped.y);
+        commitCamera(targetScale, clamped.x, clamped.y);
       }
     },
-    [animateFlyTo, applyTransform, baseScale, clampCamera, effectiveReducedMotion, maxScale, minScale, viewport.height, viewport.width]
+    [
+      animateFlyTo,
+      baseScale,
+      clampCamera,
+      commitCamera,
+      effectiveReducedMotion,
+      effectiveViewport.height,
+      effectiveViewport.width,
+      maxScale,
+      minScale,
+    ]
   );
 
-  // Center active level on first measure or active level change (Job 3.4)
-  useEffect(() => {
-    if (!hasMeasuredViewport || !activeLevel || !activeLevelId) return;
-    const isDesktop = viewport.width >= 1024;
-    const shouldRecenter =
-      !hasCenteredCameraRef.current ||
-      centeredLevelIdRef.current !== activeLevelId ||
-      centeredDesktopModeRef.current !== isDesktop;
+  // Center active level on initial mount, active level change, or viewport resize (uniform across all layouts/sizes)
+  useLayoutEffect(() => {
+    if (!viewport || !activeLevelId) return;
 
-    if (shouldRecenter) {
-      hasCenteredCameraRef.current = true;
+    if (centeredLevelIdRef.current !== activeLevelId) {
       centeredLevelIdRef.current = activeLevelId;
-      centeredDesktopModeRef.current = isDesktop;
-      focusMapCoord(activeLevel.posX, activeLevel.posY, undefined, false);
+      hasUserMovedCameraRef.current = false;
+    }
+
+    if (!hasUserMovedCameraRef.current) {
+      const targetScale = Math.min(
+        Math.max(baseScale * getDefaultZoomForWidth(viewport.width), minScale),
+        maxScale
+      );
+      const targetX = viewport.width / 2 - activeLevelNativeCoord.x * targetScale;
+      const targetY = viewport.height / 2 - activeLevelNativeCoord.y * targetScale;
+      const clamped = clampCameraForViewport(
+        targetX,
+        targetY,
+        targetScale,
+        viewport.width,
+        viewport.height
+      );
+      commitCamera(targetScale, clamped.x, clamped.y);
     } else {
-      // Keep user position clamped on resize
-      const curClamped = clampCamera(offset.x, offset.y, scale);
-      setOffset(curClamped);
-      applyTransform(scale, curClamped.x, curClamped.y);
+      const curCam = cameraRef.current;
+      const clampedScale = Math.min(Math.max(curCam.scale, minScale), maxScale);
+      const clamped = clampCameraForViewport(
+        curCam.x,
+        curCam.y,
+        clampedScale,
+        viewport.width,
+        viewport.height
+      );
+      commitCamera(clampedScale, clamped.x, clamped.y);
     }
   }, [
-    activeLevel,
     activeLevelId,
-    applyTransform,
-    clampCamera,
-    focusMapCoord,
-    hasMeasuredViewport,
-    offset.x,
-    offset.y,
-    scale,
-    viewport.width,
+    activeLevelNativeCoord.x,
+    activeLevelNativeCoord.y,
+    baseScale,
+    clampCameraForViewport,
+    commitCamera,
+    maxScale,
+    minScale,
+    viewport,
   ]);
 
   useEffect(() => {
@@ -737,7 +851,12 @@ export function IsometricWorldMap({
 
   // Zoom with anchor using smooth animateCamera
   const applyZoom = useCallback(
-    (factor: number, anchorX = viewport.width / 2, anchorY = viewport.height / 2) => {
+    (
+      factor: number,
+      anchorX = effectiveViewport.width / 2,
+      anchorY = effectiveViewport.height / 2
+    ) => {
+      hasUserMovedCameraRef.current = true;
       if (inertiaRafRef.current !== null) {
         window.cancelAnimationFrame(inertiaRafRef.current);
         inertiaRafRef.current = null;
@@ -749,21 +868,22 @@ export function IsometricWorldMap({
         zoomTimerRef.current = null;
       }, 280);
 
-      const nextScale = Math.min(Math.max(scale * factor, minScale), maxScale);
-      const ratio = nextScale / scale;
-      const nextX = anchorX - (anchorX - offset.x) * ratio;
-      const nextY = anchorY - (anchorY - offset.y) * ratio;
+      const curCam = cameraRef.current;
+      const nextScale = Math.min(Math.max(curCam.scale * factor, minScale), maxScale);
+      const ratio = nextScale / (curCam.scale || 1);
+      const nextX = anchorX - (anchorX - curCam.x) * ratio;
+      const nextY = anchorY - (anchorY - curCam.y) * ratio;
       animateCamera(nextScale, nextX, nextY, 280);
     },
-    [animateCamera, maxScale, minScale, offset.x, offset.y, scale, viewport.height, viewport.width]
+    [animateCamera, effectiveViewport.height, effectiveViewport.width, maxScale, minScale]
   );
 
   // Wheel zoom
   const handleWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
     event.preventDefault();
     const rect = containerRef.current?.getBoundingClientRect();
-    const anchorX = rect ? event.clientX - rect.left : viewport.width / 2;
-    const anchorY = rect ? event.clientY - rect.top : viewport.height / 2;
+    const anchorX = rect ? event.clientX - rect.left : effectiveViewport.width / 2;
+    const anchorY = rect ? event.clientY - rect.top : effectiveViewport.height / 2;
     const factor = event.deltaY < 0 ? 1.15 : 0.87;
     applyZoom(factor, anchorX, anchorY);
   };
@@ -827,7 +947,11 @@ export function IsometricWorldMap({
         const midX = (pts[0].x + pts[1].x) / 2;
         const midY = (pts[0].y + pts[1].y) / 2;
         const rect = containerRef.current?.getBoundingClientRect();
-        applyZoom(factor, rect ? midX - rect.left : viewport.width / 2, rect ? midY - rect.top : viewport.height / 2);
+        applyZoom(
+          factor,
+          rect ? midX - rect.left : effectiveViewport.width / 2,
+          rect ? midY - rect.top : effectiveViewport.height / 2
+        );
         lastPinchDist.current = dist;
       }
       return;
@@ -847,6 +971,7 @@ export function IsometricWorldMap({
         );
         if (totalDist > 6) {
           pointerStartInfo.current.moved = true;
+          hasUserMovedCameraRef.current = true;
         }
       }
 
@@ -859,15 +984,13 @@ export function IsometricWorldMap({
       velocityTracker.current.lastY = event.clientY;
       velocityTracker.current.lastTime = now;
 
-      setOffset((prev) => {
-        const next = clampCamera(prev.x + dx, prev.y + dy, scale);
-        applyTransform(scale, next.x, next.y);
-        return next;
-      });
+      const curCam = cameraRef.current;
+      const next = clampCamera(curCam.x + dx, curCam.y + dy, curCam.scale);
+      applyTransform(curCam.scale, next.x, next.y);
     }
   };
 
-  // Pointer up (Job 3.5: Light inertia decay)
+  // Pointer up (Light inertia decay)
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     activePointers.current.delete(event.pointerId);
 
@@ -878,6 +1001,9 @@ export function IsometricWorldMap({
     if (activePointers.current.size === 0) {
       lastDragPoint.current = null;
       setIsDragging(false);
+
+      const curCam = cameraRef.current;
+      setCamera(curCam);
 
       if (pointerStartInfo.current && !pointerStartInfo.current.moved) {
         const elapsed = performance.now() - pointerStartInfo.current.time;
@@ -899,8 +1025,10 @@ export function IsometricWorldMap({
             let nearestNode: LevelInfo | null = null;
             let minPixelDist = 24;
             for (const lvl of levels) {
-              const screenX = offset.x + lvl.posX * scale;
-              const screenY = offset.y + lvl.posY * scale;
+              const coord = getLevelNodeCoordPct(lvl.id);
+              if (!coord) continue;
+              const screenX = curCam.x + pctToNativeX(coord.x) * curCam.scale;
+              const screenY = curCam.y + pctToNativeY(coord.y) * curCam.scale;
               const d = Math.hypot(screenX - tapX, screenY - tapY);
               if (d <= minPixelDist) {
                 minPixelDist = d;
@@ -918,20 +1046,22 @@ export function IsometricWorldMap({
               // Double tap zoom (1.8x or reset)
               const now = performance.now();
               const lastTap = lastTapRef.current;
-              const defaultScale = baseScale * getDefaultZoomForWidth(viewport.width);
+              const defaultScale = baseScale * getDefaultZoomForWidth(effectiveViewport.width);
               if (lastTap && now - lastTap.time < 300 && Math.hypot(tapX - lastTap.x, tapY - lastTap.y) < 30) {
                 lastTapRef.current = null;
-                if (scale < defaultScale * 1.05) {
+                if (curCam.scale < defaultScale * 1.05) {
+                  hasUserMovedCameraRef.current = true;
                   const targetScale = Math.min(maxScale, defaultScale * 1.8);
-                  const ratio = targetScale / scale;
-                  const nextX = tapX - (tapX - offset.x) * ratio;
-                  const nextY = tapY - (tapY - offset.y) * ratio;
+                  const ratio = targetScale / curCam.scale;
+                  const nextX = tapX - (tapX - curCam.x) * ratio;
+                  const nextY = tapY - (tapY - curCam.y) * ratio;
                   animateCamera(targetScale, nextX, nextY, 320);
                 } else {
+                  hasUserMovedCameraRef.current = false;
                   focusMapCoord(
-                    activeLevel?.posX ?? NATIVE_MAP_WIDTH / 2,
-                    activeLevel?.posY ?? NATIVE_MAP_HEIGHT / 2,
-                    getDefaultZoomForWidth(viewport.width),
+                    activeLevelNativeCoord.x,
+                    activeLevelNativeCoord.y,
+                    getDefaultZoomForWidth(effectiveViewport.width),
                     true
                   );
                 }
@@ -952,8 +1082,9 @@ export function IsometricWorldMap({
       if (!effectiveReducedMotion && elapsedSinceMove < 80 && initialSpeed > 0.18) {
         let curVx = vx * 16; // px per frame at 60fps
         let curVy = vy * 16;
-        let curX = offset.x;
-        let curY = offset.y;
+        let curX = curCam.x;
+        let curY = curCam.y;
+        const steadyScale = curCam.scale;
 
         const decayStep = () => {
           curVx *= 0.92;
@@ -961,17 +1092,17 @@ export function IsometricWorldMap({
           curX += curVx;
           curY += curVy;
 
-          const clamped = clampCamera(curX, curY, scale);
+          const clamped = clampCamera(curX, curY, steadyScale);
           curX = clamped.x;
           curY = clamped.y;
 
-          applyTransform(scale, curX, curY);
+          applyTransform(steadyScale, curX, curY);
 
           if (Math.hypot(curVx, curVy) > 0.05) {
             inertiaRafRef.current = window.requestAnimationFrame(decayStep);
           } else {
             inertiaRafRef.current = null;
-            setOffset(clamped);
+            commitCamera(steadyScale, clamped.x, clamped.y);
           }
         };
 
@@ -984,39 +1115,36 @@ export function IsometricWorldMap({
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).tagName === 'BUTTON') return;
     const step = 48;
+    const curCam = cameraRef.current;
     switch (event.key) {
-      case 'ArrowUp':
+      case 'ArrowUp': {
         event.preventDefault();
-        setOffset((prev) => {
-          const next = clampCamera(prev.x, prev.y + step, scale);
-          applyTransform(scale, next.x, next.y);
-          return next;
-        });
+        hasUserMovedCameraRef.current = true;
+        const next = clampCamera(curCam.x, curCam.y + step, curCam.scale);
+        commitCamera(curCam.scale, next.x, next.y);
         break;
-      case 'ArrowDown':
+      }
+      case 'ArrowDown': {
         event.preventDefault();
-        setOffset((prev) => {
-          const next = clampCamera(prev.x, prev.y - step, scale);
-          applyTransform(scale, next.x, next.y);
-          return next;
-        });
+        hasUserMovedCameraRef.current = true;
+        const next = clampCamera(curCam.x, curCam.y - step, curCam.scale);
+        commitCamera(curCam.scale, next.x, next.y);
         break;
-      case 'ArrowLeft':
+      }
+      case 'ArrowLeft': {
         event.preventDefault();
-        setOffset((prev) => {
-          const next = clampCamera(prev.x + step, prev.y, scale);
-          applyTransform(scale, next.x, next.y);
-          return next;
-        });
+        hasUserMovedCameraRef.current = true;
+        const next = clampCamera(curCam.x + step, curCam.y, curCam.scale);
+        commitCamera(curCam.scale, next.x, next.y);
         break;
-      case 'ArrowRight':
+      }
+      case 'ArrowRight': {
         event.preventDefault();
-        setOffset((prev) => {
-          const next = clampCamera(prev.x - step, prev.y, scale);
-          applyTransform(scale, next.x, next.y);
-          return next;
-        });
+        hasUserMovedCameraRef.current = true;
+        const next = clampCamera(curCam.x - step, curCam.y, curCam.scale);
+        commitCamera(curCam.scale, next.x, next.y);
         break;
+      }
       case '+':
       case '=':
         event.preventDefault();
@@ -1029,7 +1157,8 @@ export function IsometricWorldMap({
         break;
       case '0':
         event.preventDefault();
-        focusMapCoord(activeLevel?.posX ?? NATIVE_MAP_WIDTH / 2, activeLevel?.posY ?? NATIVE_MAP_HEIGHT / 2, 1.0, true);
+        hasUserMovedCameraRef.current = false;
+        focusMapCoord(activeLevelNativeCoord.x, activeLevelNativeCoord.y, 1.0, true);
         break;
       case 'Escape':
         if (isPanelOpen) {
@@ -1073,7 +1202,8 @@ export function IsometricWorldMap({
     (stageNumber: number) => {
       const focus = ISLAND_FOCUS_POINTS[stageNumber];
       if (focus) {
-        focusMapCoord(focus.pixelX, focus.pixelY, undefined, true);
+        hasUserMovedCameraRef.current = true;
+        focusMapCoord(pctToNativeX(focus.x), pctToNativeY(focus.y), undefined, true);
       }
       if (panelCloseTimerRef.current !== null) {
         window.clearTimeout(panelCloseTimerRef.current);
@@ -1189,18 +1319,27 @@ export function IsometricWorldMap({
       </div>
 
       {/* World Layer: 1672 x 941 Native Dimensions scaled by Camera */}
-      <div
-        ref={worldTransformRef}
-        className={`map-transform-layer ${isDragging || isZooming ? 'is-interacting' : ''}`}
-        style={{
-          width: `${NATIVE_MAP_WIDTH}px`,
-          height: `${NATIVE_MAP_HEIGHT}px`,
-          transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
-          // Job 3.8: Counter-scaling CSS variable
-          ['--map-scale' as string]: String(scale / (baseScale || 1.0)),
-          ['--ui-node-scale' as string]: '1.0',
-        }}
-      >
+      {(() => {
+        const { mapScale, nodeScale, labelScale } = computeTransformCssVars(
+          camera.scale,
+          baseScale,
+          effectiveViewport.width
+        );
+        return (
+          <div
+            ref={worldTransformRef}
+            className={`map-transform-layer ${isDragging || isZooming ? 'is-interacting' : ''}`}
+            style={{
+              width: `${NATIVE_MAP_WIDTH}px`,
+              height: `${NATIVE_MAP_HEIGHT}px`,
+              aspectRatio: String(MAP_ASPECT_RATIO),
+              transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+              ['--map-scale' as string]: String(mapScale),
+              ['--node-scale' as string]: String(nodeScale),
+              ['--label-scale' as string]: String(labelScale),
+              ['--ui-node-scale' as string]: '1.0',
+            }}
+          >
         {imageStatus === 'loading' && (
           <div className="map-artwork-skeleton" aria-hidden="true" />
         )}
@@ -1209,6 +1348,7 @@ export function IsometricWorldMap({
         )}
 
         <img
+          ref={mapImgRef}
           src={`${mapArtworkSrc}${retryNonce ? `?retry=${retryNonce}` : ''}`}
           alt={t('map.imgAlt')}
           className={`map-artwork-img ${imageStatus === 'error' ? 'is-error' : ''}`}
@@ -1233,24 +1373,31 @@ export function IsometricWorldMap({
         >
           {levels.slice(0, -1).map((curr, i) => {
             const next = levels[i + 1];
+            const currCoord = getLevelNodeCoordPct(curr.id);
+            const nextCoord = getLevelNodeCoordPct(next.id);
+            if (!currCoord || !nextCoord) return null;
+            const x1 = pctToNativeX(currCoord.x);
+            const y1 = pctToNativeY(currCoord.y);
+            const x2 = pctToNativeX(nextCoord.x);
+            const y2 = pctToNativeY(nextCoord.y);
             const isOpen = curr.status === 'COMPLETED' || next.status !== 'LOCKED';
             return isOpen ? (
               <g key={`seg-${curr.id}`}>
                 <line
-                  x1={curr.posX}
-                  y1={curr.posY}
-                  x2={next.posX}
-                  y2={next.posY}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
                   stroke="var(--color-outline)"
                   strokeOpacity="0.45"
                   strokeWidth="6"
                   strokeLinecap="round"
                 />
                 <line
-                  x1={curr.posX}
-                  y1={curr.posY}
-                  x2={next.posX}
-                  y2={next.posY}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
                   stroke="var(--color-reward-strong)"
                   strokeWidth="3.5"
                   strokeLinecap="round"
@@ -1259,10 +1406,10 @@ export function IsometricWorldMap({
             ) : (
               <line
                 key={`seg-${curr.id}`}
-                x1={curr.posX}
-                y1={curr.posY}
-                x2={next.posX}
-                y2={next.posY}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
                 stroke="var(--color-paper)"
                 strokeOpacity="0.75"
                 strokeWidth="2.5"
@@ -1284,8 +1431,7 @@ export function IsometricWorldMap({
         {EXPLORATION_REGIONS.map((region) => {
           const unlocked = isRegionUnlocked(region.stageNumber);
           const bannerPos = REGION_BANNER_POSITIONS[region.stageNumber];
-          const bannerX = bannerPos ? bannerPos.bannerPixelX : region.bannerX;
-          const bannerY = bannerPos ? bannerPos.bannerPixelY : region.bannerY;
+          if (!bannerPos) return null;
 
           return (
             <button
@@ -1293,8 +1439,8 @@ export function IsometricWorldMap({
               type="button"
               className={`map-region-pill ${!unlocked ? 'is-locked' : ''}`}
               style={{
-                left: `${(bannerX / NATIVE_MAP_WIDTH) * 100}%`,
-                top: `${(bannerY / NATIVE_MAP_HEIGHT) * 100}%`,
+                left: `${bannerPos.x}%`,
+                top: `${bannerPos.y}%`,
               }}
               data-testid={`region_banner_${region.name}`}
               aria-label={t('map.regionPillAria', {
@@ -1319,6 +1465,8 @@ export function IsometricWorldMap({
 
         {/* 50 Calibrated Level Nodes with Counter-Scaling */}
         {levels.map((level) => {
+          const coord = getLevelNodeCoordPct(level.id);
+          if (!coord) return null;
           const isAvailable = level.status === 'AVAILABLE';
           const isCompleted = level.status === 'COMPLETED';
           const isMilestone = level.levelNumber === 10;
@@ -1334,8 +1482,8 @@ export function IsometricWorldMap({
               type="button"
               className="map-node-hitbox"
               style={{
-                left: `${(level.posX / NATIVE_MAP_WIDTH) * 100}%`,
-                top: `${(level.posY / NATIVE_MAP_HEIGHT) * 100}%`,
+                left: `${coord.x}%`,
+                top: `${coord.y}%`,
               }}
               data-testid={`level_node_${level.stageNumber}_${level.levelNumber}`}
               aria-label={t('map.levelNodeAria', {
@@ -1393,19 +1541,23 @@ export function IsometricWorldMap({
         })}
 
         {/* Player Companion Marker on Current Level Node */}
-        {activeLevel && (
-          <div
-            className="explorer-pin"
-            style={{
-              left: `${(activeLevel.posX / NATIVE_MAP_WIDTH) * 100}%`,
-              top: `${(activeLevel.posY / NATIVE_MAP_HEIGHT) * 100}%`,
-              animation:
-                !effectiveReducedMotion && isPopAnimating ? 'explorerPinPop 300ms ease' : undefined,
-            }}
-            data-testid="adventurer_explorer_pin"
-            aria-label={t('map.explorerPosAria', { name: companionName })}
-            role="img"
-          >
+        {activeLevel &&
+          (() => {
+            const activeCoord = getLevelNodeCoordPct(activeLevel.id);
+            if (!activeCoord) return null;
+            return (
+              <div
+                className="explorer-pin"
+                style={{
+                  left: `${activeCoord.x}%`,
+                  top: `${activeCoord.y}%`,
+                  animation:
+                    !effectiveReducedMotion && isPopAnimating ? 'explorerPinPop 300ms ease' : undefined,
+                }}
+                data-testid="adventurer_explorer_pin"
+                aria-label={t('map.explorerPosAria', { name: companionName })}
+                role="img"
+              >
             <div
               className="explorer-pin-badge"
               style={{
@@ -1457,7 +1609,8 @@ export function IsometricWorldMap({
             </div>
             <div className="explorer-pin-stem" />
           </div>
-        )}
+          );
+          })()}
 
         {/* DEV-Only Debug Overlay (?mapDebug=1) */}
         {isDebugMode && (
@@ -1484,36 +1637,64 @@ export function IsometricWorldMap({
                   strokeDasharray="6 4"
                 />
               ))}
-              {Object.values(ISLAND_FOCUS_POINTS).map((focus) => (
-                <g key={`debug-focus-${focus.stageNumber}`}>
-                  <circle cx={focus.pixelX} cy={focus.pixelY} r="10" fill="#00FFFF" opacity="0.8" />
-                  <text
-                    x={focus.pixelX + 14}
-                    y={focus.pixelY + 4}
-                    fill="#FFFFFF"
-                    fontSize="14"
-                    fontWeight="bold"
-                    filter="drop-shadow(0 1px 2px rgba(0,0,0,0.8))"
-                  >
-                    FOCUS: {focus.name}
-                  </text>
-                </g>
-              ))}
-              {CALIBRATED_LEVEL_COORDINATES.map((node) => (
-                <g key={`debug-node-${node.id}`}>
-                  <circle cx={node.pixelX} cy={node.pixelY} r="4" fill="#FF4500" />
-                  <text
-                    x={node.pixelX + 8}
-                    y={node.pixelY - 6}
-                    fill="#FFFF00"
-                    fontSize="11"
-                    fontWeight="bold"
-                    filter="drop-shadow(0 1px 2px rgba(0,0,0,0.9))"
-                  >
-                    {node.id}
-                  </text>
-                </g>
-              ))}
+              {Object.values(ISLAND_FOCUS_POINTS).map((focus) => {
+                const fx = pctToNativeX(focus.x);
+                const fy = pctToNativeY(focus.y);
+                return (
+                  <g key={`debug-focus-${focus.stageNumber}`}>
+                    <circle cx={fx} cy={fy} r="10" fill="#00FFFF" opacity="0.8" />
+                    <text
+                      x={fx + 14}
+                      y={fy + 4}
+                      fill="#FFFFFF"
+                      fontSize="14"
+                      fontWeight="bold"
+                      filter="drop-shadow(0 1px 2px rgba(0,0,0,0.8))"
+                    >
+                      FOCUS: {focus.name}
+                    </text>
+                  </g>
+                );
+              })}
+              {Object.values(REGION_BANNER_POSITIONS).map((banner) => {
+                const bx = pctToNativeX(banner.x);
+                const by = pctToNativeY(banner.y);
+                return (
+                  <g key={`debug-banner-${banner.stageNumber}`}>
+                    <polygon points={`${bx},${by-8} ${bx+8},${by} ${bx},${by+8} ${bx-8},${by}`} fill="#FFD700" stroke="#000" strokeWidth="1" />
+                    <text
+                      x={bx + 12}
+                      y={by + 4}
+                      fill="#FFD700"
+                      fontSize="12"
+                      fontWeight="bold"
+                      filter="drop-shadow(0 1px 2px rgba(0,0,0,0.9))"
+                    >
+                      BANNER: Stage {banner.stageNumber}
+                    </text>
+                  </g>
+                );
+              })}
+              {CALIBRATED_LEVEL_COORDINATES.map((node) => {
+                const nx = pctToNativeX(node.x);
+                const ny = pctToNativeY(node.y);
+                const dist = nodeRoadDistances.get(node.id) ?? 0;
+                return (
+                  <g key={`debug-node-${node.id}`}>
+                    <circle cx={nx} cy={ny} r="4" fill="#FF4500" />
+                    <text
+                      x={nx + 8}
+                      y={ny - 6}
+                      fill="#FFFF00"
+                      fontSize="10"
+                      fontWeight="bold"
+                      filter="drop-shadow(0 1px 2px rgba(0,0,0,0.9))"
+                    >
+                      {node.id} ({dist.toFixed(2)}%)
+                    </text>
+                  </g>
+                );
+              })}
               {/* Step 1 Debug Overlays: Ship lanes, sparkles, ripples, foams */}
               {SHIP_LANES.map((lane) => {
                 const x1 = (lane.startXPct / 100) * NATIVE_MAP_WIDTH;
@@ -1782,14 +1963,25 @@ export function IsometricWorldMap({
             </svg>
           </div>
         )}
-      </div>
+          </div>
+        );
+      })()}
 
-      {/* DEV-only FX On/Off & Per-Group Debug Toolbar (?mapDebug=1) */}
+      {/* DEV-only FX On/Off, Build Stamp & Per-Group Debug Toolbar (?mapDebug=1) */}
       {isDebugMode && (
         <div
           className="map-debug-toolbar"
+          data-testid="map_debug_toolbar"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <div className="map-debug-build-stamp" data-testid="map_debug_build_stamp">
+            Build: {__APP_BUILD_SHA__} ({__APP_BUILD_TIME__}) · Data v{MAP_DATA_VERSION}
+          </div>
+          {missingNodeIds.length > 0 && (
+            <div className="map-debug-error" data-testid="map_debug_missing_nodes">
+              Missing node coords: {missingNodeIds.join(', ')}
+            </div>
+          )}
           <div className="map-debug-header">
             <span>
               FX: {fxState.tier.toUpperCase()}
@@ -1982,9 +2174,10 @@ export function IsometricWorldMap({
           className="map-dock-btn"
           aria-label={t('map.recenterAria')}
           data-testid="recenter_explorer_button"
-          onClick={() =>
-            activeLevel && focusMapCoord(activeLevel.posX, activeLevel.posY, undefined, true)
-          }
+          onClick={() => {
+            hasUserMovedCameraRef.current = false;
+            focusMapCoord(activeLevelNativeCoord.x, activeLevelNativeCoord.y, undefined, true);
+          }}
         >
           <CenterTargetIcon size={18} />
         </button>
@@ -1994,10 +2187,11 @@ export function IsometricWorldMap({
           aria-label={t('map.resetAria')}
           data-testid="reset_map_button"
           onClick={() => {
-            const defZoom = getDefaultZoomForWidth(viewport.width);
+            hasUserMovedCameraRef.current = false;
+            const defZoom = getDefaultZoomForWidth(effectiveViewport.width);
             focusMapCoord(
-              activeLevel?.posX ?? NATIVE_MAP_WIDTH / 2,
-              activeLevel?.posY ?? NATIVE_MAP_HEIGHT / 2,
+              activeLevelNativeCoord.x,
+              activeLevelNativeCoord.y,
               defZoom,
               true
             );

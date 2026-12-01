@@ -869,6 +869,7 @@ a {
   position: absolute;
   top: 0;
   left: 0;
+  aspect-ratio: 1672 / 941;
   transform-origin: 0 0;
 }
 
@@ -1993,6 +1994,24 @@ a {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.map-debug-build-stamp {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--color-reward);
+  text-align: right;
+  word-break: break-all;
+}
+
+.map-debug-error {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-error);
+  color: var(--color-on-error);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: right;
 }
 
 .map-debug-group-row {

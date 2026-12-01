@@ -19,6 +19,9 @@ interface GooglePromptMomentNotification {
 }
 
 declare global {
+  const __APP_BUILD_SHA__: string;
+  const __APP_BUILD_TIME__: string;
+
   interface Window {
     google?: {
       accounts?: {

@@ -10,8 +10,9 @@
  * clear of roads, nodes, region labels, roofs, bridges, and ship lanes.
  */
 
-export const MAP_CLEAN_ARTWORK_SRC = '/assets/world-map-clean.webp';
-export const MAP_ORIGINAL_ARTWORK_SRC = '/assets/world-map.png';
+import worldMapCleanUrl from '../assets/world-map-clean.webp';
+
+export const MAP_CLEAN_ARTWORK_SRC = worldMapCleanUrl;
 
 /**
  * Single map wind direction: +1 blows left -> right.

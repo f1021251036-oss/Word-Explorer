@@ -1,5 +1,5 @@
 import { getTopicForLevel, type Question } from './vocabCatalog';
-import { getCalibratedLevelCoordinatesPx } from './mapPath';
+import { CALIBRATED_LEVEL_COORDINATES } from './mapPath';
 
 export type LearningPath = 'LOW' | 'MIDDLE' | 'HIGH';
 
@@ -73,8 +73,6 @@ export interface LevelInfo {
   levelNumber: number;
   title: string;
   path: LearningPath;
-  posX: number;
-  posY: number;
   targetWords: string[];
   status: LevelStatus;
   stars: number;
@@ -87,10 +85,6 @@ export interface ExplorationRegion {
   shortName: string;
   subtitle: string;
   description: string;
-  pixelX: number;
-  pixelY: number;
-  bannerX: number;
-  bannerY: number;
   iconEmoji: string;
 }
 
@@ -188,8 +182,6 @@ export type AppScreen =
 
 export type NavTab = 'map' | 'camp' | 'lexicon' | 'lore' | 'beasts' | 'settings';
 
-export const NATIVE_MAP_WIDTH = 1672;
-export const NATIVE_MAP_HEIGHT = 941;
 export const DAILY_LEVEL_LIMIT = 3;
 
 export const EXPLORATION_REGIONS: ExplorationRegion[] = [
@@ -200,10 +192,6 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Lush Green Woodland',
     description:
       'Starting exploration area in a lush tropical forest, dense trees, and woodland paths.',
-    pixelX: 435,
-    pixelY: 678,
-    bannerX: 242,
-    bannerY: 748,
     iconEmoji: '🌲',
   },
   {
@@ -213,10 +201,6 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Tropical Shore & Lagoon',
     description:
       'A tropical island surrounded by blue sea, sandy beaches, coconut palm trees, and coastal rocks.',
-    pixelX: 602,
-    pixelY: 461,
-    bannerX: 351,
-    bannerY: 414,
     iconEmoji: '🏝️',
   },
   {
@@ -226,10 +210,6 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Colosseum & Classical Ruins',
     description:
       'An ancient Roman city with historical ruins, monumental Colosseum, classical pillars, and stone arches.',
-    pixelX: 1104,
-    pixelY: 433,
-    bannerX: 903,
-    bannerY: 574,
     iconEmoji: '🏛️',
   },
   {
@@ -239,10 +219,6 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Rocky & Snowy Peaks',
     description:
       'A towering snowy mountain region above Ancient Rome with rocky switchback trails, snowy peaks, and high cliffs.',
-    pixelX: 1204,
-    pixelY: 169,
-    bannerX: 1371,
-    bannerY: 113,
     iconEmoji: '🏔️',
   },
   {
@@ -252,10 +228,6 @@ export const EXPLORATION_REGIONS: ExplorationRegion[] = [
     subtitle: 'Glowing Blue Crystal Cavern',
     description:
       'The final destination featuring a mysterious subterranean cave entrance with glowing blue crystals.',
-    pixelX: 602,
-    pixelY: 188,
-    bannerX: 368,
-    bannerY: 141,
     iconEmoji: '💎',
   },
 ];
@@ -367,25 +339,15 @@ export const INITIAL_COMPANIONS: CompanionAnimal[] = [
   },
 ];
 
-export function getLevelCoordinates(): Array<[number, number]> {
-  return getCalibratedLevelCoordinatesPx();
-}
-
 export function buildInitialLevels(path: LearningPath): LevelInfo[] {
-  const coords = getLevelCoordinates();
-  return coords.map(([posX, posY], idx) => {
-    const stageNumber = Math.floor(idx / 10) + 1;
-    const levelNumber = (idx % 10) + 1;
-    const id = `${stageNumber}-${levelNumber}`;
-    const topic = getTopicForLevel(stageNumber, levelNumber);
+  return CALIBRATED_LEVEL_COORDINATES.map((coord, idx) => {
+    const topic = getTopicForLevel(coord.stageNumber, coord.levelNumber);
     return {
-      id,
-      stageNumber,
-      levelNumber,
-      title: `Stage ${id}: ${topic.topicTitle}`,
+      id: coord.id,
+      stageNumber: coord.stageNumber,
+      levelNumber: coord.levelNumber,
+      title: `Stage ${coord.id}: ${topic.topicTitle}`,
       path,
-      posX,
-      posY,
       targetWords: topic.vocabulary.slice(0, 3).map((item) => item.word),
       status: idx === 0 ? 'AVAILABLE' : 'LOCKED',
       stars: 0,

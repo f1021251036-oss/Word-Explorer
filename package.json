@@ -7,7 +7,8 @@
     "dev": "tsx server.ts",
     "build": "tsc --noEmit && vite build",
     "lint": "tsc --noEmit",
-    "start": "NODE_ENV=production node server.ts"
+    "start": "NODE_ENV=production node server.ts",
+    "check:map": "python3 scripts/checkNodes.py"
   },
   "dependencies": {
     "@types/three": "0.187.0",
