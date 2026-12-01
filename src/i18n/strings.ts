@@ -175,6 +175,7 @@ const ID_STRINGS = {
   'map.legendCompleted': 'Level Selesai & Bintang',
   'map.legendAvailable': 'Level Aktif Siap Dimainkan',
   'map.legendLocked': 'Jalur Belum Terbuka',
+  'map.legendCloud': 'Tertutup awan = terkunci',
   'map.legendReplayGuide': 'Putar Ulang Panduan',
   'map.legendBtn': 'Legenda',
   'map.zoomDockAria': 'Kontrol zoom dan fokus peta',
@@ -366,6 +367,13 @@ const ID_STRINGS = {
   'settings.motionOff': 'Mati',
   'settings.motionSystemOverrideNote':
     'HP kamu meminta gerakan dikurangi, tapi animasi tetap hidup karena pengaturan ini.',
+  'settings.mapAnimationsTitle': 'Animasi Peta',
+  'settings.mapAnimationsDesc':
+    'Atur efek hidup di peta (kapal, air, angin, burung, penduduk): Otomatis, Penuh, Ringan, atau Mati.',
+  'settings.mapAnimationsAuto': 'Otomatis',
+  'settings.mapAnimationsFull': 'Penuh',
+  'settings.mapAnimationsLite': 'Ringan',
+  'settings.mapAnimationsOff': 'Mati',
   'settings.seasonSection': 'Tema Musiman & Dekorasi Peta',
   'settings.seasonDescPrefix': 'Palet aktif saat ini:',
   'settings.seasonAutoNote': 'Otomatis sesuai kalender',
@@ -677,6 +685,7 @@ const EN_STRINGS: Record<I18nKey, string> = {
   'map.legendCompleted': 'Completed Level & Stars',
   'map.legendAvailable': 'Active Level Ready to Play',
   'map.legendLocked': 'Locked Path',
+  'map.legendCloud': 'Hidden by clouds = locked',
   'map.legendReplayGuide': 'Replay Map Guide',
   'map.legendBtn': 'Legend',
   'map.zoomDockAria': 'Map zoom and focus controls',
@@ -870,6 +879,13 @@ const EN_STRINGS: Record<I18nKey, string> = {
   'settings.motionOff': 'Off',
   'settings.motionSystemOverrideNote':
     'Your phone requested reduced motion, but animations remain enabled because of this setting.',
+  'settings.mapAnimationsTitle': 'Map animations',
+  'settings.mapAnimationsDesc':
+    'Choose how much living scenery animates on the world map (ships, water, wind, birds, people).',
+  'settings.mapAnimationsAuto': 'Auto',
+  'settings.mapAnimationsFull': 'Full',
+  'settings.mapAnimationsLite': 'Lite',
+  'settings.mapAnimationsOff': 'Off',
   'settings.seasonSection': 'Seasonal Theme & Map Decor',
   'settings.seasonDescPrefix': 'Active theme:',
   'settings.seasonAutoNote': 'Automatic by calendar',

@@ -28,6 +28,10 @@ import {
   type SeasonThemeConfig,
 } from '../utils/seasonTheme';
 import { useMotion } from '../ui/motion/motionPolicy';
+import {
+  useMapAnimationsPreference,
+  type MapAnimationsPreference,
+} from '../hooks/useMapFxEnabled';
 
 interface SettingsScreenProps {
   profile: UserProfile | null;
@@ -70,6 +74,7 @@ export function SettingsScreen({
 }: SettingsScreenProps) {
   const { t, lang } = useT();
   const motion = useMotion();
+  const [mapAnimationsPref, setMapAnimationsPref] = useMapAnimationsPreference();
   void reducedMotion;
   void onToggleReducedMotion;
   const localizedSeasonTheme = getLocalizedSeasonConfig(seasonTheme, lang);
@@ -193,6 +198,46 @@ export function SettingsScreen({
                 ℹ️ {t('settings.motionSystemOverrideNote')}
               </p>
             )}
+          </div>
+
+          <div className="settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+              <div>
+                <strong className="settings-item-title">{t('settings.mapAnimationsTitle')}</strong>
+                <p className="settings-item-desc" style={{ marginTop: '2px' }}>{t('settings.mapAnimationsDesc')}</p>
+              </div>
+            </div>
+            <div
+              style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}
+              role="radiogroup"
+              aria-label={t('settings.mapAnimationsTitle')}
+            >
+              {(['auto', 'full', 'lite', 'off'] as MapAnimationsPreference[]).map((opt) => {
+                const active = mapAnimationsPref === opt;
+                const label =
+                  opt === 'auto'
+                    ? t('settings.mapAnimationsAuto')
+                    : opt === 'full'
+                      ? t('settings.mapAnimationsFull')
+                      : opt === 'lite'
+                        ? t('settings.mapAnimationsLite')
+                        : t('settings.mapAnimationsOff');
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`map_animations_${opt}`}
+                    className={`btn ${active ? 'btn--primary' : 'btn--secondary'}`}
+                    style={{ flex: 1, minWidth: '72px', minHeight: '40px' }}
+                    onClick={() => setMapAnimationsPref(opt)}
+                  >
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </ParchmentDossierCard>
 

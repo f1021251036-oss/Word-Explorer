@@ -37,10 +37,50 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from './ExpeditionIcons';
+import {
+  CAVE_CRYSTAL_GLOW,
+  CIRCLING_GULLS,
+  COURTYARD_VISITORS,
+  CROSSING_GULLS,
+  FISH_JUMPS,
+  FISHERMAN_SCENE,
+  FOLIAGE_PATCHES,
+  ISLAND_SAND_POLYLINE,
+  LAGOON_RIPPLES,
+  MAP_CLEAN_ARTWORK_SRC,
+  MAP_FLAGS,
+  MAP_GRID_COLS,
+  MAP_GRID_ROWS,
+  ROAD_WALKERS,
+  SHIP_LANES,
+  SHORE_FOAMS,
+  SNOW_CLIMBER,
+  SNOW_TWINKLES,
+  WATER_RIPPLES,
+  WATER_SPARKLES,
+  WATERFALLS,
+} from '../data/mapFx';
+import {
+  DEFAULT_MAP_FX_GROUP_TOGGLES,
+  useMapFxEnabled,
+  type MapFxGroupKey,
+  type MapFxGroupToggles,
+} from '../hooks/useMapFxEnabled';
+import {
+  ALL_REGION_BOUNDS,
+  MapFxLayer,
+  MapFxOverRoadLayer,
+  computeActiveRegionBounds,
+  countActiveAnimatedElements,
+  isRegionCellActive,
+  regionBoundsEqual,
+  type RegionBounds,
+} from './MapFxLayer';
+import { sampleRoadSection } from '../utils/roadPathLookup';
 import { getLocalizedSeasonConfig, useT } from '../i18n/strings';
 import { SEASON_THEME_CONFIGS, type SeasonThemeConfig } from '../utils/seasonTheme';
 
-const mapArtworkSrc = '/assets/world-map.png';
+const mapArtworkSrc = MAP_CLEAN_ARTWORK_SRC;
 const HEAD_ICON_STORAGE_KEY = 'beastHeadIcon_v1';
 
 function readCachedHeadIconFromStorage(beastId: string): string | null {
@@ -115,6 +155,19 @@ export function IsometricWorldMap({
     if (typeof window === 'undefined') return false;
     return window.location.search.includes('mapDebug=1');
   }, []);
+  const [debugForceFx, setDebugForceFx] = useState<boolean | null>(null);
+  const [debugGroupToggles, setDebugGroupToggles] = useState<MapFxGroupToggles>(
+    DEFAULT_MAP_FX_GROUP_TOGGLES
+  );
+
+  // 6 x 4 viewport culling grid bounds (+10% margin), throttled <= 5 Hz during motion
+  const [activeRegions, setActiveRegions] = useState<RegionBounds>(ALL_REGION_BOUNDS);
+  const activeRegionsRef = useRef<RegionBounds>(ALL_REGION_BOUNDS);
+  const viewportRef = useRef(viewport);
+  viewportRef.current = viewport;
+  const regionThrottleLastRef = useRef<number>(0);
+  const regionTrailingTimerRef = useRef<number | null>(null);
+  const latestCamRef = useRef({ scale: 1, x: 0, y: 0 });
 
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pointerStartInfo = useRef<{
@@ -137,6 +190,7 @@ export function IsometricWorldMap({
   const cameraAnimRafRef = useRef<number | null>(null);
   const lastPinchDist = useRef<number | null>(null);
   const zoomTimerRef = useRef<number | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
   const hasCenteredCameraRef = useRef(false);
   const centeredLevelIdRef = useRef<string | null>(null);
@@ -175,6 +229,18 @@ export function IsometricWorldMap({
   }, []);
 
   const effectiveReducedMotion = Boolean(reducedMotion || osReducedMotion);
+  const fxState = useMapFxEnabled({
+    reducedMotion: effectiveReducedMotion,
+    isMapShown: true,
+    isInteracting: isDragging || isZooming,
+    debugForceEnabled: debugForceFx,
+    groupToggles: isDebugMode ? debugGroupToggles : undefined,
+  });
+
+  const activeAnimatedCount = useMemo(
+    () => (isDebugMode ? countActiveAnimatedElements(fxState, activeRegions) : 0),
+    [activeRegions, fxState, isDebugMode]
+  );
 
   // Beast Head Icon Handling
   const [headIconState, setHeadIconState] = useState<{
@@ -242,6 +308,7 @@ export function IsometricWorldMap({
       if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
       if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
       if (panelCloseTimerRef.current !== null) window.clearTimeout(panelCloseTimerRef.current);
+      if (regionTrailingTimerRef.current !== null) window.clearTimeout(regionTrailingTimerRef.current);
       if (inertiaRafRef.current !== null) window.cancelAnimationFrame(inertiaRafRef.current);
       if (cameraAnimRafRef.current !== null) window.cancelAnimationFrame(cameraAnimRafRef.current);
     };
@@ -368,20 +435,111 @@ export function IsometricWorldMap({
     [viewport.height, viewport.width]
   );
 
+  const commitActiveRegionBounds = useCallback(
+    (camScale: number, camX: number, camY: number) => {
+      const vp = viewportRef.current;
+      const next = computeActiveRegionBounds(camScale, camX, camY, vp.width, vp.height);
+      if (!regionBoundsEqual(activeRegionsRef.current, next)) {
+        activeRegionsRef.current = next;
+        setActiveRegions(next);
+      }
+    },
+    []
+  );
+
+  const scheduleActiveRegionUpdate = useCallback(
+    (camScale: number, camX: number, camY: number, immediate = false) => {
+      latestCamRef.current = { scale: camScale, x: camX, y: camY };
+      if (immediate) {
+        if (regionTrailingTimerRef.current !== null) {
+          window.clearTimeout(regionTrailingTimerRef.current);
+          regionTrailingTimerRef.current = null;
+        }
+        regionThrottleLastRef.current = performance.now();
+        commitActiveRegionBounds(camScale, camX, camY);
+        return;
+      }
+
+      const now = performance.now();
+      const elapsed = now - regionThrottleLastRef.current;
+      if (elapsed >= 200) {
+        if (regionTrailingTimerRef.current !== null) {
+          window.clearTimeout(regionTrailingTimerRef.current);
+          regionTrailingTimerRef.current = null;
+        }
+        regionThrottleLastRef.current = now;
+        commitActiveRegionBounds(camScale, camX, camY);
+      } else if (regionTrailingTimerRef.current === null) {
+        regionTrailingTimerRef.current = window.setTimeout(() => {
+          regionTrailingTimerRef.current = null;
+          regionThrottleLastRef.current = performance.now();
+          const c = latestCamRef.current;
+          commitActiveRegionBounds(c.scale, c.x, c.y);
+        }, 200 - elapsed);
+      }
+    },
+    [commitActiveRegionBounds]
+  );
+
+  // Immediately sync culling grid whenever resting camera/viewport state settles
+  useEffect(() => {
+    if (!hasMeasuredViewport) return;
+    scheduleActiveRegionUpdate(scale, offset.x, offset.y, true);
+  }, [hasMeasuredViewport, offset.x, offset.y, scale, scheduleActiveRegionUpdate, viewport.height, viewport.width]);
+
+  const MAP_ZOOM_CONSTANTS = useMemo(
+    () => ({
+      nodeExp: 0.8,
+      nodeMin: 0.5,
+      nodeMax: 1.35,
+      nodeSizeIncrease: 1.2,
+      labelExp: 0.45,
+      labelMin: 0.8,
+      labelMax: 1.25,
+      labelSizeIncrease: 1.25,
+    }),
+    []
+  );
+
   // Directly apply camera transform to DOM (rAF optimized)
   const applyTransform = useCallback(
     (nextScale: number, nextX: number, nextY: number) => {
       if (!worldTransformRef.current) return;
       const zoomFactor = nextScale / (baseScale || 1.0);
+      const defaultZoom = getDefaultZoomForWidth(viewport.width);
+      const zoomRatio = zoomFactor / defaultZoom;
+      const nodeScale =
+        Math.min(
+          Math.max(Math.pow(zoomRatio, MAP_ZOOM_CONSTANTS.nodeExp), MAP_ZOOM_CONSTANTS.nodeMin),
+          MAP_ZOOM_CONSTANTS.nodeMax
+        ) * MAP_ZOOM_CONSTANTS.nodeSizeIncrease;
+      const labelScale =
+        Math.min(
+          Math.max(Math.pow(zoomRatio, MAP_ZOOM_CONSTANTS.labelExp), MAP_ZOOM_CONSTANTS.labelMin),
+          MAP_ZOOM_CONSTANTS.labelMax
+        ) * MAP_ZOOM_CONSTANTS.labelSizeIncrease;
+
       worldTransformRef.current.style.transform = `translate3d(${nextX}px, ${nextY}px, 0) scale(${nextScale})`;
       worldTransformRef.current.style.setProperty('--map-scale', String(Math.max(0.5, zoomFactor)));
+      worldTransformRef.current.style.setProperty('--node-scale', String(nodeScale));
+      worldTransformRef.current.style.setProperty('--label-scale', String(labelScale));
+      scheduleActiveRegionUpdate(nextScale, nextX, nextY, false);
     },
-    [baseScale]
+    [baseScale, viewport.width, scheduleActiveRegionUpdate, MAP_ZOOM_CONSTANTS]
   );
 
-  // Smooth camera animation (Job 3.4, 500ms cubic-bezier)
-  const animateCameraTo = useCallback(
-    (targetScale: number, targetX: number, targetY: number, duration = 500) => {
+  // Smooth camera animation (Job 3.5, 500ms easeOutCubic)
+  const animateCamera = useCallback(
+    (
+      targetScale: number,
+      targetX: number,
+      targetY: number,
+      duration = 500,
+      easing: (t: number) => number = (t) => {
+        const t1 = t - 1;
+        return t1 * t1 * t1 + 1;
+      }
+    ) => {
       if (cameraAnimRafRef.current !== null) {
         window.cancelAnimationFrame(cameraAnimRafRef.current);
         cameraAnimRafRef.current = null;
@@ -406,15 +564,10 @@ export function IsometricWorldMap({
       const startY = offset.y;
       const startTime = performance.now();
 
-      const easeOutCubic = (tVal: number) => {
-        const t1 = tVal - 1;
-        return t1 * t1 * t1 + 1;
-      };
-
       const step = (now: number) => {
         const elapsed = now - startTime;
         const progress = Math.min(1, elapsed / duration);
-        const ease = easeOutCubic(progress);
+        const ease = easing(progress);
 
         const curScale = startScale + (clampedScale - startScale) * ease;
         const curX = startX + (clamped.x - startX) * ease;
@@ -436,23 +589,104 @@ export function IsometricWorldMap({
     [applyTransform, clampCamera, effectiveReducedMotion, maxScale, minScale, offset.x, offset.y, scale]
   );
 
-  // Center on map native coordinate (mapX, mapY)
-  const focusMapCoord = useCallback(
-    (mapX: number, mapY: number, customZoomMultiplier?: number, animate = true) => {
+  // Cinematic Fly-To with zoom dip if distance > 60% viewport
+  const animateFlyTo = useCallback(
+    (mapX: number, mapY: number, customZoomMultiplier?: number, isLocate = false) => {
       const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(viewport.width);
       const targetScale = Math.min(Math.max(baseScale * zoom, minScale), maxScale);
       const targetX = viewport.width / 2 - mapX * targetScale;
       const targetY = viewport.height / 2 - mapY * targetScale;
-      if (animate && !effectiveReducedMotion) {
-        animateCameraTo(targetScale, targetX, targetY, 500);
+      const clampedTarget = clampCamera(targetX, targetY, targetScale);
+
+      const dist = Math.hypot(clampedTarget.x - offset.x, clampedTarget.y - offset.y);
+      const minDim = Math.min(viewport.width, viewport.height);
+
+      if (isLocate && !effectiveReducedMotion && dist > 0.6 * minDim) {
+        if (cameraAnimRafRef.current !== null) {
+          window.cancelAnimationFrame(cameraAnimRafRef.current);
+          cameraAnimRafRef.current = null;
+        }
+        if (inertiaRafRef.current !== null) {
+          window.cancelAnimationFrame(inertiaRafRef.current);
+          inertiaRafRef.current = null;
+        }
+
+        const startScale = scale;
+        const startX = offset.x;
+        const startY = offset.y;
+        const midScale = Math.max(minScale, Math.min(startScale, targetScale) * 0.85);
+        const midMapX = startScale > 0 ? (viewport.width / 2 - startX) / startScale : mapX;
+        const midMapY = startScale > 0 ? (viewport.height / 2 - startY) / startScale : mapY;
+        const midX = viewport.width / 2 - midMapX * midScale;
+        const midY = viewport.height / 2 - midMapY * midScale;
+        const clampedMid = clampCamera(midX, midY, midScale);
+
+        const startTime = performance.now();
+        const duration = 700;
+
+        const easeOutCubic = (tVal: number) => {
+          const t1 = tVal - 1;
+          return t1 * t1 * t1 + 1;
+        };
+
+        const stepFlyOver = (now: number) => {
+          const elapsed = now - startTime;
+          const progress = Math.min(1, elapsed / duration);
+
+          let curScale: number;
+          let curX: number;
+          let curY: number;
+
+          if (progress < 0.5) {
+            const p2 = progress * 2;
+            const e2 = easeOutCubic(p2);
+            curScale = startScale + (midScale - startScale) * e2;
+            curX = startX + (clampedMid.x - startX) * e2;
+            curY = startY + (clampedMid.y - startY) * e2;
+          } else {
+            const p2 = (progress - 0.5) * 2;
+            const e2 = easeOutCubic(p2);
+            curScale = midScale + (targetScale - midScale) * e2;
+            curX = clampedMid.x + (clampedTarget.x - clampedMid.x) * e2;
+            curY = clampedMid.y + (clampedTarget.y - clampedMid.y) * e2;
+          }
+
+          applyTransform(curScale, curX, curY);
+
+          if (progress < 1) {
+            cameraAnimRafRef.current = window.requestAnimationFrame(stepFlyOver);
+          } else {
+            cameraAnimRafRef.current = null;
+            setScale(targetScale);
+            setOffset(clampedTarget);
+          }
+        };
+
+        cameraAnimRafRef.current = window.requestAnimationFrame(stepFlyOver);
       } else {
+        animateCamera(targetScale, clampedTarget.x, clampedTarget.y, isLocate ? 700 : 500);
+      }
+    },
+    [animateCamera, applyTransform, baseScale, clampCamera, effectiveReducedMotion, maxScale, minScale, offset.x, offset.y, scale, viewport.height, viewport.width]
+  );
+
+  // Center on map native coordinate (legacy wrapper)
+  const focusMapCoord = useCallback(
+    (mapX: number, mapY: number, customZoomMultiplier?: number, animate = true) => {
+      if (animate && !effectiveReducedMotion) {
+        animateFlyTo(mapX, mapY, customZoomMultiplier, false);
+      } else {
+        const zoom = customZoomMultiplier ?? getDefaultZoomForWidth(viewport.width);
+        const targetScale = Math.min(Math.max(baseScale * zoom, minScale), maxScale);
+        const targetX = viewport.width / 2 - mapX * targetScale;
+        const targetY = viewport.height / 2 - mapY * targetScale;
         const clamped = clampCamera(targetX, targetY, targetScale);
         setScale(targetScale);
         setOffset(clamped);
         applyTransform(targetScale, clamped.x, clamped.y);
       }
     },
-    [animateCameraTo, applyTransform, baseScale, clampCamera, effectiveReducedMotion, maxScale, minScale, viewport.height, viewport.width]
+    [animateFlyTo, applyTransform, baseScale, clampCamera, effectiveReducedMotion, maxScale, minScale, viewport.height, viewport.width]
   );
 
   // Center active level on first measure or active level change (Job 3.4)
@@ -494,7 +728,7 @@ export function IsometricWorldMap({
     return () => window.clearTimeout(timer);
   }, [lockedAlert]);
 
-  // Zoom with anchor
+  // Zoom with anchor using smooth animateCamera
   const applyZoom = useCallback(
     (factor: number, anchorX = viewport.width / 2, anchorY = viewport.height / 2) => {
       if (inertiaRafRef.current !== null) {
@@ -506,19 +740,15 @@ export function IsometricWorldMap({
       zoomTimerRef.current = window.setTimeout(() => {
         setIsZooming(false);
         zoomTimerRef.current = null;
-      }, 180);
+      }, 280);
 
       const nextScale = Math.min(Math.max(scale * factor, minScale), maxScale);
       const ratio = nextScale / scale;
       const nextX = anchorX - (anchorX - offset.x) * ratio;
       const nextY = anchorY - (anchorY - offset.y) * ratio;
-      const clamped = clampCamera(nextX, nextY, nextScale);
-
-      setScale(nextScale);
-      setOffset(clamped);
-      applyTransform(nextScale, clamped.x, clamped.y);
+      animateCamera(nextScale, nextX, nextY, 280);
     },
-    [applyTransform, clampCamera, maxScale, minScale, offset.x, offset.y, scale, viewport.height, viewport.width]
+    [animateCamera, maxScale, minScale, offset.x, offset.y, scale, viewport.height, viewport.width]
   );
 
   // Wheel zoom
@@ -641,6 +871,71 @@ export function IsometricWorldMap({
     if (activePointers.current.size === 0) {
       lastDragPoint.current = null;
       setIsDragging(false);
+
+      if (pointerStartInfo.current && !pointerStartInfo.current.moved) {
+        const elapsed = performance.now() - pointerStartInfo.current.time;
+        if (elapsed < 300) {
+          const target = event.target as HTMLElement;
+          const isInteractive =
+            target.closest('button') ||
+            target.closest('.map-node-hitbox') ||
+            target.closest('.map-region-pill') ||
+            target.closest('.map-ribbon-panel') ||
+            target.closest('.map-legend-card');
+
+          const rect = containerRef.current?.getBoundingClientRect();
+          if (rect && !isInteractive) {
+            const tapX = event.clientX - rect.left;
+            const tapY = event.clientY - rect.top;
+
+            // Nearest-node hit testing <= 24 screen pixels
+            let nearestNode: LevelInfo | null = null;
+            let minPixelDist = 24;
+            for (const lvl of levels) {
+              const screenX = offset.x + lvl.posX * scale;
+              const screenY = offset.y + lvl.posY * scale;
+              const d = Math.hypot(screenX - tapX, screenY - tapY);
+              if (d <= minPixelDist) {
+                minPixelDist = d;
+                nearestNode = lvl;
+              }
+            }
+
+            if (nearestNode) {
+              if (nearestNode.status === 'LOCKED') {
+                setLockedAlert(t('map.lockedLevelToast', { id: nearestNode.id }));
+              } else {
+                onLevelClick(nearestNode);
+              }
+            } else {
+              // Double tap zoom (1.8x or reset)
+              const now = performance.now();
+              const lastTap = lastTapRef.current;
+              const defaultScale = baseScale * getDefaultZoomForWidth(viewport.width);
+              if (lastTap && now - lastTap.time < 300 && Math.hypot(tapX - lastTap.x, tapY - lastTap.y) < 30) {
+                lastTapRef.current = null;
+                if (scale < defaultScale * 1.05) {
+                  const targetScale = Math.min(maxScale, defaultScale * 1.8);
+                  const ratio = targetScale / scale;
+                  const nextX = tapX - (tapX - offset.x) * ratio;
+                  const nextY = tapY - (tapY - offset.y) * ratio;
+                  animateCamera(targetScale, nextX, nextY, 320);
+                } else {
+                  focusMapCoord(
+                    activeLevel?.posX ?? NATIVE_MAP_WIDTH / 2,
+                    activeLevel?.posY ?? NATIVE_MAP_HEIGHT / 2,
+                    getDefaultZoomForWidth(viewport.width),
+                    true
+                  );
+                }
+              } else {
+                lastTapRef.current = { time: now, x: tapX, y: tapY };
+              }
+            }
+          }
+        }
+      }
+      pointerStartInfo.current = null;
 
       // Trigger inertia if moved and not reduced motion
       const { vx, vy, lastTime } = velocityTracker.current;
@@ -919,6 +1214,9 @@ export function IsometricWorldMap({
           onError={() => setImageStatus('error')}
         />
 
+        {/* Living Map FX Layers 2-5 (under road overlay) */}
+        <MapFxLayer fxState={fxState} activeRegions={activeRegions} />
+
         {/* SVG Trail connecting unlocked levels along the golden road */}
         <svg
           className="map-trail-svg"
@@ -967,6 +1265,13 @@ export function IsometricWorldMap({
             );
           })}
         </svg>
+
+        {/* Living Map FX Layers 8-9: Tiny people (8) & birds/leaves (9), strictly under nodes (10) */}
+        <MapFxOverRoadLayer
+          fxState={fxState}
+          seasonId={seasonTheme.id}
+          activeRegions={activeRegions}
+        />
 
         {/* Region Banner Pills placed on empty land/water */}
         {EXPLORATION_REGIONS.map((region) => {
@@ -1202,10 +1507,334 @@ export function IsometricWorldMap({
                   </text>
                 </g>
               ))}
+              {/* Step 1 Debug Overlays: Ship lanes, sparkles, ripples, foams */}
+              {SHIP_LANES.map((lane) => {
+                const x1 = (lane.startXPct / 100) * NATIVE_MAP_WIDTH;
+                const y1 = (lane.startYPct / 100) * NATIVE_MAP_HEIGHT;
+                const x2 = (lane.endXPct / 100) * NATIVE_MAP_WIDTH;
+                const y2 = (lane.endYPct / 100) * NATIVE_MAP_HEIGHT;
+                return (
+                  <g key={`debug-lane-${lane.id}`}>
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke="#00FFAA"
+                      strokeWidth="3"
+                      strokeDasharray="8 5"
+                    />
+                    <circle cx={x1} cy={y1} r="5" fill="#00FFAA" />
+                    <circle cx={x2} cy={y2} r="5" fill="#00FFAA" />
+                    <text
+                      x={(x1 + x2) / 2}
+                      y={(y1 + y2) / 2 - 10}
+                      fill="#00FFAA"
+                      fontSize="12"
+                      fontWeight="bold"
+                    >
+                      {lane.id}
+                    </text>
+                  </g>
+                );
+              })}
+              {WATER_SPARKLES.map((sp, idx) => (
+                <circle
+                  key={`debug-sp-${idx}`}
+                  cx={(sp.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(sp.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  r="3"
+                  fill="#FFFFFF"
+                  stroke="#00AAFF"
+                  strokeWidth="1"
+                />
+              ))}
+              {WATER_RIPPLES.map((rp, idx) => (
+                <ellipse
+                  key={`debug-rp-${idx}`}
+                  cx={(rp.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(rp.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  rx="14"
+                  ry="7"
+                  fill="none"
+                  stroke="#66FFFF"
+                  strokeWidth="2"
+                />
+              ))}
+              {SHORE_FOAMS.map((fm, idx) => (
+                <circle
+                  key={`debug-fm-${idx}`}
+                  cx={(fm.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(fm.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  r="6"
+                  fill="none"
+                  stroke="#FF66CC"
+                  strokeWidth="2"
+                />
+              ))}
+
+              {/* Step 2 Debug Overlays: 6 x 4 culling grid, sway patches, bird lanes/orbits, walkers, idles, waterfalls */}
+              {Array.from({ length: MAP_GRID_ROWS }).map((_, r) =>
+                Array.from({ length: MAP_GRID_COLS }).map((__, c) => {
+                  const active = isRegionCellActive(activeRegions, c, r);
+                  const cw = NATIVE_MAP_WIDTH / MAP_GRID_COLS;
+                  const ch = NATIVE_MAP_HEIGHT / MAP_GRID_ROWS;
+                  return (
+                    <g key={`debug-cell-${c}-${r}`}>
+                      <rect
+                        x={c * cw}
+                        y={r * ch}
+                        width={cw}
+                        height={ch}
+                        fill={active ? 'rgba(0, 255, 170, 0.05)' : 'rgba(255, 60, 60, 0.14)'}
+                        stroke={active ? '#00FFAA' : '#FF5555'}
+                        strokeWidth="1.5"
+                        strokeDasharray="6 4"
+                      />
+                      <text
+                        x={c * cw + 8}
+                        y={r * ch + 18}
+                        fill={active ? '#00FFAA' : '#FF8888'}
+                        fontSize="12"
+                        fontWeight="bold"
+                      >
+                        R({c},{r}) {active ? 'ON' : 'CULLED'}
+                      </text>
+                    </g>
+                  );
+                })
+              )}
+
+              {FOLIAGE_PATCHES.map((p) => (
+                <ellipse
+                  key={`debug-fol-${p.id}`}
+                  cx={(p.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(p.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  rx={((p.widthPct / 100) * NATIVE_MAP_WIDTH) / 2}
+                  ry={((p.heightPct / 100) * NATIVE_MAP_HEIGHT) / 2}
+                  fill="rgba(102, 255, 102, 0.12)"
+                  stroke="#66FF66"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 3"
+                />
+              ))}
+
+              {CROSSING_GULLS.map((g) => (
+                <line
+                  key={`debug-cg-${g.id}`}
+                  x1="0"
+                  y1={(g.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  x2={NATIVE_MAP_WIDTH}
+                  y2={((g.yPct + g.yDriftPct) / 100) * NATIVE_MAP_HEIGHT}
+                  stroke="#FFE066"
+                  strokeWidth="1.5"
+                  strokeDasharray="10 6"
+                />
+              ))}
+
+              {CIRCLING_GULLS.map((g) => (
+                <circle
+                  key={`debug-og-${g.id}`}
+                  cx={(g.centerXPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(g.centerYPct / 100) * NATIVE_MAP_HEIGHT}
+                  r={(g.radiusPct / 100) * NATIVE_MAP_WIDTH}
+                  fill="none"
+                  stroke="#FFE066"
+                  strokeWidth="1.8"
+                  strokeDasharray="4 4"
+                />
+              ))}
+
+              {ROAD_WALKERS.map((w) => {
+                const pts: string[] = [];
+                for (let s = 0; s <= 12; s++) {
+                  const pt = sampleRoadSection(w.sectionIndex, w.minT + ((w.maxT - w.minT) * s) / 12);
+                  pts.push(`${pt.x.toFixed(1)},${pt.y.toFixed(1)}`);
+                }
+                return (
+                  <polyline
+                    key={`debug-walk-${w.id}`}
+                    points={pts.join(' ')}
+                    fill="none"
+                    stroke="#FF77FF"
+                    strokeWidth="4"
+                    strokeOpacity="0.8"
+                  />
+                );
+              })}
+
+              <polyline
+                points={ISLAND_SAND_POLYLINE.map(
+                  (p) =>
+                    `${((p.xPct / 100) * NATIVE_MAP_WIDTH).toFixed(1)},${((p.yPct / 100) * NATIVE_MAP_HEIGHT).toFixed(1)}`
+                ).join(' ')}
+                fill="none"
+                stroke="#FFAAFF"
+                strokeWidth="3"
+              />
+
+              <circle
+                cx={(FISHERMAN_SCENE.xPct / 100) * NATIVE_MAP_WIDTH}
+                cy={(FISHERMAN_SCENE.yPct / 100) * NATIVE_MAP_HEIGHT}
+                r="8"
+                fill="none"
+                stroke="#FF77FF"
+                strokeWidth="2"
+              />
+              {COURTYARD_VISITORS.map((cv) => (
+                <ellipse
+                  key={`debug-cv-${cv.id}`}
+                  cx={(cv.centerXPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(cv.centerYPct / 100) * NATIVE_MAP_HEIGHT}
+                  rx={(cv.rxPct / 100) * NATIVE_MAP_WIDTH}
+                  ry={(cv.ryPct / 100) * NATIVE_MAP_HEIGHT}
+                  fill="none"
+                  stroke="#FF77FF"
+                  strokeWidth="1.5"
+                />
+              ))}
+              <line
+                x1={(SNOW_CLIMBER.startXPct / 100) * NATIVE_MAP_WIDTH}
+                y1={(SNOW_CLIMBER.startYPct / 100) * NATIVE_MAP_HEIGHT}
+                x2={(SNOW_CLIMBER.endXPct / 100) * NATIVE_MAP_WIDTH}
+                y2={(SNOW_CLIMBER.endYPct / 100) * NATIVE_MAP_HEIGHT}
+                stroke="#FF77FF"
+                strokeWidth="3"
+              />
+
+              {WATERFALLS.map((wf) => (
+                <rect
+                  key={`debug-wf-${wf.id}`}
+                  x={((wf.xPct - wf.widthPct / 2) / 100) * NATIVE_MAP_WIDTH}
+                  y={(wf.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  width={(wf.widthPct / 100) * NATIVE_MAP_WIDTH}
+                  height={(wf.heightPct / 100) * NATIVE_MAP_HEIGHT}
+                  fill="rgba(68, 221, 255, 0.16)"
+                  stroke="#44DDFF"
+                  strokeWidth="1.8"
+                />
+              ))}
+
+              {MAP_FLAGS.map((fl) => (
+                <circle
+                  key={`debug-flag-${fl.id}`}
+                  cx={(fl.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(fl.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  r="10"
+                  fill="none"
+                  stroke="#FF9933"
+                  strokeWidth="2"
+                />
+              ))}
+
+              <circle
+                cx={(CAVE_CRYSTAL_GLOW.xPct / 100) * NATIVE_MAP_WIDTH}
+                cy={(CAVE_CRYSTAL_GLOW.yPct / 100) * NATIVE_MAP_HEIGHT}
+                r="14"
+                fill="none"
+                stroke="#77FFFF"
+                strokeWidth="2"
+              />
+
+              {SNOW_TWINKLES.map((sn, idx) => (
+                <circle
+                  key={`debug-sn-${idx}`}
+                  cx={(sn.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(sn.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  r="4"
+                  fill="#FFFFFF"
+                  stroke="#77DDFF"
+                  strokeWidth="1"
+                />
+              ))}
+
+              {LAGOON_RIPPLES.map((lr, idx) => (
+                <ellipse
+                  key={`debug-lr-${idx}`}
+                  cx={(lr.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(lr.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  rx="16"
+                  ry="8"
+                  fill="none"
+                  stroke="#44FFEE"
+                  strokeWidth="1.5"
+                />
+              ))}
+
+              {FISH_JUMPS.map((fj) => (
+                <circle
+                  key={`debug-fj-${fj.id}`}
+                  cx={(fj.xPct / 100) * NATIVE_MAP_WIDTH}
+                  cy={(fj.yPct / 100) * NATIVE_MAP_HEIGHT}
+                  r="12"
+                  fill="none"
+                  stroke="#FF8844"
+                  strokeWidth="2"
+                />
+              ))}
             </svg>
           </div>
         )}
       </div>
+
+      {/* DEV-only FX On/Off & Per-Group Debug Toolbar (?mapDebug=1) */}
+      {isDebugMode && (
+        <div
+          className="map-debug-toolbar"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="map-debug-header">
+            <span>
+              FX: {fxState.tier.toUpperCase()}
+              {fxState.liteReason ? ` (${fxState.liteReason})` : ''}
+              {' · '}
+              {fxState.animationsRunning ? 'RUN' : 'PAUSED'}
+              {' · '}
+              Active: {activeAnimatedCount}
+            </span>
+            <button
+              type="button"
+              className={`map-debug-toggle-btn ${fxState.tier === 'off' ? 'is-off' : ''}`}
+              onClick={() =>
+                setDebugForceFx((prev) => (prev === false ? null : false))
+              }
+            >
+              {fxState.tier === 'off' ? 'FX On' : 'FX Off'}
+            </button>
+          </div>
+          <div className="map-debug-group-row">
+            {(
+              [
+                'water',
+                'ships',
+                'clouds',
+                'wind',
+                'birds',
+                'people',
+                'waterfalls',
+                'glows',
+              ] as MapFxGroupKey[]
+            ).map((key) => {
+              const on = debugGroupToggles[key];
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className={`map-debug-pill ${on ? '' : 'is-off'}`}
+                  onClick={() =>
+                    setDebugGroupToggles((prev) => ({
+                      ...prev,
+                      [key]: !prev[key],
+                    }))
+                  }
+                >
+                  {key}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {!effectiveReducedMotion && (
         <style>{`
@@ -1374,7 +2003,7 @@ export function IsometricWorldMap({
           className="map-dock-btn"
           aria-label={t('map.zoomInAria')}
           data-testid="zoom_in_button"
-          onClick={() => applyZoom(1.25)}
+          onClick={() => applyZoom(1.35)}
         >
           <ZoomInIcon size={18} />
         </button>
@@ -1383,7 +2012,7 @@ export function IsometricWorldMap({
           className="map-dock-btn"
           aria-label={t('map.zoomOutAria')}
           data-testid="zoom_out_button"
-          onClick={() => applyZoom(0.8)}
+          onClick={() => applyZoom(1 / 1.35)}
         >
           <ZoomOutIcon size={18} />
         </button>

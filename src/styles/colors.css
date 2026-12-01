@@ -170,6 +170,12 @@
   --shadow-hard-sm: 0 2px 0 var(--color-shadow-hard);
   --shadow-hard:    0 4px 0 var(--color-shadow-hard);
   --shadow-hard-lg: 0 6px 0 var(--color-shadow-hard);
+
+  /* Artwork neutrals for map sea & cloud effects */
+  --cloud-light:    #FFFFFF;
+  --cloud-shade:    #D6E4F0;
+  --cloud-shadow:   #17384F;
+  --water-glint:    #FFFFFF;
 }
 
 /* ---------- 2B. SEASONAL PALETTE THEMES ---------- */

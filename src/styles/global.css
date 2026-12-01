@@ -987,10 +987,1052 @@ a {
 .map-trail-svg {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 7;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/* Steps 1 & 2: Living Map FX Layers (transform & opacity only, zero filter blur) */
+.map-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.map-fx-over-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.map-fx-layer[data-fx-paused='true'] *,
+.map-fx-over-layer[data-fx-paused='true'] * {
+  animation-play-state: paused !important;
+}
+
+.map-fx-layer.is-off *,
+.map-fx-over-layer.is-off * {
+  animation: none !important;
+}
+
+.map-fx-region {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-fx-region[data-region-culled='true'],
+.map-fx-region[data-region-culled='true'] *,
+.map-person[data-region-culled='true'] {
+  visibility: hidden;
+  animation-play-state: paused !important;
+}
+
+.map-fx-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.map-fx-sublayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-fx-sublayer--foliage {
+  z-index: 1;
+}
+
+.map-fx-sublayer--sea {
+  z-index: 2;
+}
+
+.map-fx-sublayer--ships {
+  z-index: 3;
+}
+
+.map-fx-sublayer--cloud-shadows {
+  z-index: 4;
+}
+
+.map-fx-sublayer--clouds {
+  z-index: 5;
+}
+
+.map-fx-sublayer--wind-streaks {
+  z-index: 6;
+}
+
+.map-fx-sublayer--people {
+  z-index: 1;
+}
+
+.map-fx-sublayer--birds-leaves {
+  z-index: 2;
+}
+
+/* Layer 2: Foliage & palm wind sway patches */
+.map-foliage-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-foliage-swayer {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  -webkit-mask-image: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    #000 18%,
+    rgba(0, 0, 0, 0.62) 50%,
+    rgba(0, 0, 0, 0.18) 76%,
+    transparent 98%
+  );
+  mask-image: radial-gradient(
+    ellipse 50% 50% at 50% 50%,
+    #000 18%,
+    rgba(0, 0, 0, 0.62) 50%,
+    rgba(0, 0, 0, 0.18) 76%,
+    transparent 98%
+  );
+  transform-origin: 50% 92%;
+  will-change: transform;
+  animation: map-fx-foliage-sway ease-in-out infinite alternate;
+}
+
+@keyframes map-fx-foliage-sway {
+  0% {
+    transform: translate3d(-0.35px, 0, 0) rotate(-0.25deg) skewX(0.25deg);
+  }
+  100% {
+    transform: translate3d(1.5px, 0, 0) rotate(0.75deg) skewX(-0.8deg);
+  }
+}
+
+.map-water-sparkle {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  background: var(--water-glint);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-sparkle linear infinite;
+}
+
+.map-water-sparkle--diamond {
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%);
+}
+
+.map-water-sparkle--streak {
+  aspect-ratio: 2.8 / 1;
+  border-radius: 999px;
+}
+
+@keyframes map-fx-sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.map-water-ripple {
+  position: absolute;
+  aspect-ratio: 2.1 / 1;
+  border-radius: 999px;
+  border: 1.5px solid var(--water-glint);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-ripple ease-out infinite;
+}
+
+.map-water-ripple--lagoon {
+  border-width: 1.8px;
+  animation-name: map-fx-ripple-lagoon;
+}
+
+@keyframes map-fx-ripple {
+  0% {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.8);
+  }
+}
+
+@keyframes map-fx-ripple-lagoon {
+  0% {
+    opacity: 0.65;
+    transform: translate(-50%, -50%) scale(0.58);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.92);
+  }
+}
+
+.map-foam-anchor {
+  position: absolute;
+  pointer-events: none;
+}
+
+.map-foam-stroke {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  will-change: transform, opacity;
+  animation: map-fx-foam ease-in-out infinite;
+}
+
+@keyframes map-fx-foam {
+  0%,
+  100% {
+    opacity: 0.1;
+    transform: translate3d(-2.6px, 0, 0);
+  }
+  50% {
+    opacity: 0.6;
+    transform: translate3d(2.6px, 0, 0);
+  }
+}
+
+/* Layer 3: Waterfalls, spray mist & pool ripples */
+.map-waterfall-box {
+  position: absolute;
+  transform: translate(-50%, 0);
+  overflow: hidden;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.map-waterfall-streak {
+  position: absolute;
+  top: 0;
+  width: 14%;
+  height: 55%;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(255, 255, 255, 0.72) 45%,
+    rgba(255, 255, 255, 0.88) 75%,
+    transparent
+  );
+  will-change: transform;
+  animation: map-fx-waterfall-slide linear infinite;
+}
+
+@keyframes map-fx-waterfall-slide {
+  0% {
+    transform: translate3d(0, -100%, 0);
+  }
+  100% {
+    transform: translate3d(0, 195%, 0);
+  }
+}
+
+.map-waterfall-mist {
+  position: absolute;
+  aspect-ratio: 2 / 1;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(255, 255, 255, 0.35) 52%,
+    transparent 80%
+  );
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-waterfall-mist 2s ease-out infinite;
+}
+
+@keyframes map-fx-waterfall-mist {
+  0% {
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.4);
+  }
+}
+
+.map-waterfall-ripple {
+  border-width: 1.4px;
+}
+
+/* Layer 3: Fluttering Rome flag */
+.map-flag-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-flag-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+
+.map-flag-sprite--animated {
+  transform-origin: 8% 50%;
+  will-change: transform;
+  animation: map-fx-flag-flutter ease-in-out infinite alternate;
+}
+
+@keyframes map-fx-flag-flutter {
+  0% {
+    transform: skewY(-3.5deg) scaleX(0.92);
+  }
+  50% {
+    transform: skewY(4.5deg) scaleX(1.04);
+  }
+  100% {
+    transform: skewY(-2deg) scaleX(0.96);
+  }
+}
+
+/* Layer 3: Cave crystal radial glow & rising sparkles */
+.map-crystal-anchor {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-crystal-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at center,
+    rgba(207, 229, 225, 0.72) 0%,
+    rgba(47, 122, 120, 0.36) 42%,
+    transparent 74%
+  );
+  will-change: transform, opacity;
+  animation: map-fx-crystal-pulse ease-in-out infinite alternate;
+}
+
+@keyframes map-fx-crystal-pulse {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1.15);
+  }
+}
+
+.map-crystal-sparkle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--lagoon-light);
+  clip-path: polygon(50% 0%, 66% 34%, 100% 50%, 66% 66%, 50% 100%, 34% 66%, 0% 50%, 34% 34%);
+  will-change: transform, opacity;
+  animation: map-fx-crystal-sparkle ease-out infinite;
+}
+
+@keyframes map-fx-crystal-sparkle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 4px, 0) scale(0.6);
+  }
+  35% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(2px, -16px, 0) scale(1);
+  }
+}
+
+/* Layer 3: Mountain snow twinkles */
+.map-snow-twinkle {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  background: var(--water-glint);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-snow-twinkle ease-in-out infinite;
+}
+
+@keyframes map-fx-snow-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+}
+
+/* Layer 3: Open-water jumping fish */
+.map-fish-anchor {
+  position: absolute;
+  aspect-ratio: 1.75 / 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-fish-arc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
+  animation: map-fx-fish-jump linear infinite;
+}
+
+.map-fish-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+@keyframes map-fx-fish-jump {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 6px, 0) scaleX(var(--fish-dir, 1)) rotate(-40deg);
+  }
+  0.6% {
+    opacity: 0.95;
+  }
+  2.2% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate3d(calc(var(--fish-dir, 1) * 16px), -16px, 0) scaleX(var(--fish-dir, 1)) rotate(0deg);
+  }
+  3.8% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) translate3d(calc(var(--fish-dir, 1) * 32px), 6px, 0) scaleX(var(--fish-dir, 1)) rotate(44deg);
+  }
+  4.4%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(calc(var(--fish-dir, 1) * 32px), 10px, 0) scaleX(var(--fish-dir, 1)) rotate(44deg);
+  }
+}
+
+.map-fish-splash {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  width: 85%;
+  aspect-ratio: 2.2 / 1;
+  border-radius: 999px;
+  border: 1.4px solid var(--water-glint);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.map-fish-splash--exit {
+  animation: map-fx-fish-splash-exit ease-out infinite;
+}
+
+.map-fish-splash--entry {
+  animation: map-fx-fish-splash-entry ease-out infinite;
+}
+
+@keyframes map-fx-fish-splash-exit {
+  0%,
+  0.4% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  0.8% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  5.2% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.7);
+  }
+  5.3%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+
+@keyframes map-fx-fish-splash-entry {
+  0%,
+  3.7% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  4.1% {
+    opacity: 0.8;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  8.8% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.8);
+  }
+  8.9%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+}
+
+.map-ship-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.map-ship-mover {
+  position: relative;
+  width: 100%;
+  will-change: transform;
+  animation: map-fx-ship-sail linear infinite;
+}
+
+@keyframes map-fx-ship-sail {
+  0% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: ease-in-out;
+  }
+  47% {
+    transform: translate3d(var(--ship-dx), var(--ship-dy), 0);
+  }
+  52% {
+    transform: translate3d(var(--ship-dx), var(--ship-dy), 0);
+    animation-timing-function: ease-in-out;
+  }
+  97% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.map-ship-flipper {
+  position: relative;
+  width: 100%;
+  transform-origin: center center;
+  will-change: transform;
+  animation: map-fx-ship-flip linear infinite;
+}
+
+@keyframes map-fx-ship-flip {
+  0%,
+  46.5% {
+    transform: scaleX(var(--ship-dir-fwd, 1));
+  }
+  50%,
+  96.5% {
+    transform: scaleX(var(--ship-dir-back, -1));
+  }
+  100% {
+    transform: scaleX(var(--ship-dir-fwd, 1));
+  }
+}
+
+.map-ship-wake-group {
+  position: absolute;
+  left: -18%;
+  bottom: 10%;
+  width: 28%;
+  height: 14%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.map-ship-wake {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--water-glint);
+  will-change: transform, opacity;
+  animation: map-fx-ship-wake 1.6s ease-out infinite;
+}
+
+.map-ship-wake--a {
+  top: 0;
+  animation-delay: 0s;
+}
+
+.map-ship-wake--b {
+  bottom: 0;
+  width: 78%;
+  animation-delay: -0.8s;
+}
+
+@keyframes map-fx-ship-wake {
+  0% {
+    opacity: 0.5;
+    transform: translate3d(2px, 0, 0) scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, 2px, 0) scale(1.3);
+  }
+}
+
+.map-ship-bobber {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  transform-origin: 50% 85%;
+  will-change: transform;
+  animation: map-fx-ship-bob ease-in-out infinite alternate;
+}
+
+@keyframes map-fx-ship-bob {
+  0% {
+    transform: translate3d(0, -1.4px, 0) rotate(-1.4deg);
+  }
+  100% {
+    transform: translate3d(0, 1.4px, 0) rotate(1.4deg);
+  }
+}
+
+.map-ship-sprite {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.map-cloud-track {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+  will-change: transform;
+  animation: map-fx-cloud-drift linear infinite;
+}
+
+@keyframes map-fx-cloud-drift {
+  0% {
+    transform: translate3d(-22%, 0, 0);
+  }
+  100% {
+    transform: translate3d(104%, 0, 0);
+  }
+}
+
+.map-cloud-body-svg,
+.map-cloud-shadow-svg {
+  display: block;
+  height: auto;
+  overflow: visible;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* Layer 5c: Faint wind streaks sweeping L -> R */
+.map-wind-streak {
+  position: absolute;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-wind-streak linear infinite;
+}
+
+@keyframes map-fx-wind-streak {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) scaleX(0.75);
+  }
+  6% {
+    opacity: var(--streak-opacity, 0.2);
+  }
+  22% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(260px, 0, 0) scaleX(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(260px, 0, 0) scaleX(1.08);
+  }
+}
+
+/* Layer 8: Tiny walking people & fisherman scene */
+.map-person {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.map-person-svg {
+  display: block;
+  overflow: visible;
+}
+
+.map-fisherman-anchor {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  transform: translate(-50%, -88%);
+  pointer-events: none;
+}
+
+.map-fisherman-rod {
+  width: 11px;
+  height: 10px;
+  margin-left: -3px;
+  overflow: visible;
+  transform-origin: 1px 10px;
+  will-change: transform;
+  animation: map-fx-rod-bob 2.4s ease-in-out infinite alternate;
+}
+
+@keyframes map-fx-rod-bob {
+  0% {
+    transform: rotate(-3deg);
+  }
+  100% {
+    transform: rotate(3.5deg);
+  }
+}
+
+/* Layer 9: Crossing gulls, circling gulls, flock & blowing leaves/petals */
+.map-gull-cross {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.map-gull-cross--ltr {
+  animation: map-fx-gull-cross-ltr linear infinite;
+}
+
+.map-gull-cross--rtl {
+  animation: map-fx-gull-cross-rtl linear infinite;
+}
+
+@keyframes map-fx-gull-cross-ltr {
+  0% {
+    opacity: 0;
+    transform: translate3d(-40px, 0, 0);
+  }
+  3% {
+    opacity: 0.92;
+  }
+  72% {
+    opacity: 0.92;
+    transform: translate3d(1715px, var(--gull-dy, 0px), 0);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate3d(1715px, var(--gull-dy, 0px), 0);
+  }
+}
+
+@keyframes map-fx-gull-cross-rtl {
+  0% {
+    opacity: 0;
+    transform: translate3d(1715px, 0, 0);
+  }
+  3% {
+    opacity: 0.92;
+  }
+  72% {
+    opacity: 0.92;
+    transform: translate3d(-40px, var(--gull-dy, 0px), 0);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translate3d(-40px, var(--gull-dy, 0px), 0);
+  }
+}
+
+.map-gull-orbit {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+  animation: map-fx-orbit-cw linear infinite;
+}
+
+.map-gull-radius {
+  position: relative;
+}
+
+.map-gull-upright {
+  width: 100%;
+  will-change: transform;
+  animation: map-fx-orbit-ccw linear infinite;
+}
+
+@keyframes map-fx-orbit-cw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes map-fx-orbit-ccw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.map-gull-flock {
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-gull-flock linear infinite;
+}
+
+.map-gull-flock-member {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+@keyframes map-fx-gull-flock {
+  0% {
+    opacity: 0;
+    transform: translate3d(-65px, 0, 0);
+  }
+  3% {
+    opacity: 0.92;
+  }
+  55% {
+    opacity: 0.92;
+    transform: translate3d(1750px, -18px, 0);
+  }
+  58%,
+  100% {
+    opacity: 0;
+    transform: translate3d(1750px, -18px, 0);
+  }
+}
+
+.map-gull-flapper {
+  width: 100%;
+  transform-origin: 50% 62%;
+  will-change: transform;
+  animation: map-fx-gull-flap 6s linear infinite;
+}
+
+.map-gull-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* 6s cycle: 0..40% = 5 flaps (0.48s each, scaleY 1 <-> 0.35), 40..100% = calm glide with slight tilt */
+@keyframes map-fx-gull-flap {
+  0% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  4% {
+    transform: scaleY(0.35) rotate(0deg);
+  }
+  8% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  12% {
+    transform: scaleY(0.35) rotate(0deg);
+  }
+  16% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  20% {
+    transform: scaleY(0.35) rotate(0deg);
+  }
+  24% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  28% {
+    transform: scaleY(0.35) rotate(0deg);
+  }
+  32% {
+    transform: scaleY(1) rotate(0deg);
+  }
+  36% {
+    transform: scaleY(0.35) rotate(0deg);
+  }
+  40% {
+    transform: scaleY(0.95) rotate(-3deg);
+  }
+  70% {
+    transform: scaleY(0.88) rotate(3deg);
+  }
+  100% {
+    transform: scaleY(1) rotate(0deg);
+  }
+}
+
+/* Layer 9: Blowing leaves & spring blossom petals */
+.map-wind-leaf-drift {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: map-fx-leaf-drift linear infinite;
+}
+
+.map-wind-leaf-spin {
+  width: 100%;
+  will-change: transform;
+  animation: map-fx-leaf-spin linear infinite;
+}
+
+.map-wind-leaf-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+@keyframes map-fx-leaf-drift {
+  0% {
+    opacity: 0;
+    transform: translate3d(-32px, 0px, 0);
+  }
+  6% {
+    opacity: var(--leaf-opacity, 0.75);
+    transform: translate3d(80px, -6px, 0);
+  }
+  28% {
+    transform: translate3d(460px, 9px, 0);
+  }
+  52% {
+    transform: translate3d(880px, -8px, 0);
+  }
+  76% {
+    transform: translate3d(1300px, 8px, 0);
+  }
+  94% {
+    opacity: var(--leaf-opacity, 0.75);
+    transform: translate3d(1640px, -4px, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(1720px, 0px, 0);
+  }
+}
+
+@keyframes map-fx-leaf-spin {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(0.9);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+.map-debug-toolbar {
+  position: absolute;
+  top: max(10px, var(--safe-top));
+  right: max(10px, var(--safe-right));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(92vw, 390px);
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-on-dark);
+  border: 2px solid var(--color-secondary-border);
+  box-shadow: var(--shadow-hard-sm);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.map-debug-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.map-debug-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.map-debug-pill {
+  min-height: 28px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-on-dark);
+  background: var(--color-surface-raised);
+  color: var(--color-text-on-dark);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-debug-pill.is-off {
+  opacity: 0.52;
+  background: var(--color-bg);
+}
+
+.map-debug-toggle-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-outline);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.map-debug-toggle-btn.is-off {
+  background: var(--color-locked-soft);
+  color: var(--color-on-locked-soft);
 }
 
 .map-gesture-stage {
@@ -1006,23 +2048,23 @@ a {
   --map-pill-pad: clamp(4px, 1.2vw, 7px) clamp(8px, 2vw, 12px);
   --ui-node-scale: 1.0;
 
-  /* Map level nodes */
-  --map-node-hitbox: 42px;
-  --map-node-size: 30px;
-  --map-node-font: 0.68rem;
-  --map-node-active-size: 36px;
-  --map-node-active-font: 0.72rem;
-  --map-node-locked-size: 28px;
-  --map-node-stars-bottom: -5px;
-  --map-node-stars-pad-x: 3px;
+  /* Map level nodes (~20% bigger) */
+  --map-node-hitbox: 46px;
+  --map-node-size: 36px;
+  --map-node-font: 0.78rem;
+  --map-node-active-size: 42px;
+  --map-node-active-font: 0.84rem;
+  --map-node-locked-size: 34px;
+  --map-node-stars-bottom: -6px;
+  --map-node-stars-pad-x: 4px;
 
-  /* Map place label pills */
-  --map-label-min-h: 28px;
-  --map-label-gap: 4px;
-  --map-label-pad-y: 3px;
-  --map-label-pad-x: 8px;
-  --map-label-font: 11px;
-  --map-label-icon-font: 11px;
+  /* Map place label pills (~25% bigger, min 12px) */
+  --map-label-min-h: 32px;
+  --map-label-gap: 6px;
+  --map-label-pad-y: 5px;
+  --map-label-pad-x: 10px;
+  --map-label-font: 13px;
+  --map-label-icon-font: 13.5px;
 }
 
 /* Job 4: Collapsible Top Panel Ribbon Toggle Button */
@@ -1428,7 +2470,7 @@ a {
 /* Map Nodes & Pin */
 .map-node-hitbox {
   position: absolute;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform: translate(-50%, -50%) scale(calc(var(--node-scale, 1) / var(--map-scale, 1)));
   transform-origin: center center;
   width: var(--map-node-hitbox);
   height: var(--map-node-hitbox);
@@ -1520,7 +2562,7 @@ a {
 
 .map-region-pill {
   position: absolute;
-  transform: translate(-50%, -50%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform: translate(-50%, -50%) scale(calc(var(--label-scale, 1) / var(--map-scale, 1)));
   transform-origin: center center;
   z-index: 12;
   display: inline-flex;
@@ -1561,7 +2603,7 @@ a {
 }
 
 .map-region-pill:active {
-  transform: translate(-50%, -50%) scale(calc(0.96 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform: translate(-50%, -50%) scale(calc(0.96 * var(--label-scale, 1) / var(--map-scale, 1)));
   box-shadow: none;
 }
 
@@ -1573,7 +2615,7 @@ a {
 
 .explorer-pin {
   position: absolute;
-  transform: translate(-50%, -100%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+  transform: translate(-50%, -100%) scale(calc(var(--node-scale, 1) / var(--map-scale, 1)));
   transform-origin: bottom center;
   z-index: 15;
   display: flex;
@@ -1585,10 +2627,10 @@ a {
 
 @keyframes pin-bob {
   from {
-    transform: translate(-50%, -100%) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+    transform: translate(-50%, -100%) scale(calc(var(--node-scale, 1) / var(--map-scale, 1)));
   }
   to {
-    transform: translate(-50%, calc(-100% - 6px)) scale(calc(1 / var(--map-scale, 1) * var(--ui-node-scale, 1)));
+    transform: translate(-50%, calc(-100% - 6px)) scale(calc(var(--node-scale, 1) / var(--map-scale, 1)));
   }
 }
 
